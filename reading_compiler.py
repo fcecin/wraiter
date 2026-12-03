@@ -1,33 +1,35 @@
 #!/usr/bin/env python3
-"""Runs a cold reader over a change in reading order, and loops its stumbles back to a writer.
+"""Runs a reader with no context over a change, in reading order, and loops its stumbles to a writer.
 
-An AI does not read what it writes: its output never comes back as its input, so it does
-not act on it. This tool makes each output the next input:
+An AI does not take in its finished text as a new reader does, so it does not act on what
+is wrong with it. This tool makes each output the next input:
 
-1. segment  The PR text, the commit message, then each diff hunk that adds human-readable
-            text (comments, doc comments, test and suite names, log and error text,
-            Markdown), with the code around it. This is the order of a reviewer.
-2. read     A reader with no context and an explicit mental model (the terms it was told,
-            the terms it guessed, the facts it accepts, its open questions) reads one
-            segment at a time and never sees ahead. For each sentence it says what it now
-            takes it to mean, and where it stumbles.
-3. answer   A writer with the whole change gets the stumbles as its input. For each one it
-            quotes an earlier line that answers it, or it writes the line again.
-4. reread   The reader reads each new line, or each quoted answer, from the same mental
-            model that it had at that point. A stumble is closed when the reader no longer
-            stumbles. Else the new stumble goes back to step 3, for at most --rounds rounds.
+1. split    The PR text, the commit message, then each diff hunk that adds text for a
+            person (comments, doc comments, test and suite names, log and error text,
+            Markdown), with the code of the hunk. This is the order of a reviewer.
+2. read     The reader, a `claude -p` call with no context, reads one part at a time and
+            never sees ahead. It keeps a mental model (`state`): the terms that it was
+            told, the terms that it guessed, the facts that it accepts, and its open
+            questions. For each sentence it says what it now takes the sentence to mean,
+            and where it stumbles.
+3. answer   The writer, a second `claude -p` call that gets the whole change, gets the
+            stumbles as its input. For each one it quotes a line before the stumble that
+            answers it, or it writes a new version of the line.
+4. reread   The reader reads each answer from the mental model that it had at that part.
+            A stumble is closed when the reader no longer stumbles. Else its new stumble
+            goes back to step 3, for at most --rounds rounds.
 
-The writer and the reader are `claude -p` with no tools, no settings and no saved session.
+The reader and the writer have no tools, no settings and no saved session.
 
 Usage:
   reading_compiler.py --repo REPO --base BASE --head HEAD --out PREFIX
-                      [--text FILE ...] [--reader-model M] [--writer-model M]
-                      [--effort E] [--jobs N] [--rounds N]
+                      [--text FILE ...] [--reader-knows TEXT] [--reader-model M]
+                      [--writer-model M] [--effort E] [--jobs N] [--rounds N]
 
 Each --text file is read before the diff, in the order given (the PR text with its title
-on the first line, then the commit message). Writes PREFIX.md (the diagnostics) and
-PREFIX.json (each segment, each stumble, each answer and each reread). Set TMPDIR to a
-directory of the task workdir.
+on the first line, then the commit message). Writes PREFIX.md (one entry for each
+stumble) and PREFIX.json (each part, each stumble, each answer and each reread). Set
+TMPDIR to a directory that you own: the tool writes its prompts there.
 """
 import argparse
 import concurrent.futures
@@ -244,7 +246,7 @@ def main():
     a = ap.parse_args()
     tmp = os.environ.get("TMPDIR")
     if not tmp:
-        print("set TMPDIR to a directory of the task workdir", file=sys.stderr)
+        print("set TMPDIR to a directory that you own: the tool writes its prompts there", file=sys.stderr)
         return 2
     workdir = tempfile.mkdtemp(prefix="reader-", dir=tmp)
 
@@ -323,10 +325,13 @@ def main():
             state = "OPEN" if s["id"] in open_ids else "closed"
             f.write(f"\n## {s['where']} ({state})\n\n- line: {s['line']}\n- phrase: \"{s['phrase']}\" ({s['kind']})\n"
                     f"- reader asks: {s['question']}\n- reader guessed: {s['guess']}\n")
+            done = state == "closed"
             if ans.get("result") == "answered-before":
-                f.write(f"- author: an earlier line answers it: {ans.get('quote', '')}\n")
+                label = "the reader agrees that an earlier line answers it" if done else "the writer quotes an earlier line, and the reader still stumbles"
+                f.write(f"- {label}: {ans.get('quote', '')}\n")
             elif ans:
-                f.write(f"- rewrite: {ans.get('new_text', '')}\n")
+                label = "accepted rewrite" if done else "last rewrite, and the reader still stumbles"
+                f.write(f"- {label}: {ans.get('new_text', '')}\n")
             if state == "OPEN":
                 back = last.get("reread", {})
                 f.write(f"- reader on the last answer: {json.dumps(back.get('stumbles', []))}\n")

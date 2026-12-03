@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""A reader with no context reads a change as a reviewer does, and reports the words that confuse.
+"""A reader with no context reads a change as a reviewer does, and lists the words that confuse it.
 
-The reader is `claude -p` with no tools, no settings and no saved session, so it does not
-know the words that the writer made up while working. It gets the PR text, the commit
-message and the diff, in that order, and reports each phrase in the human-readable parts
+The reader is one `claude -p` call with no tools, no settings and no saved session, so it
+does not know the words that the author of the change made up. It gets the PR text, the
+commit message and the diff, in that order, and lists each phrase in the text for a person
 (PR text, commit message, comments, doc comments, test and suite names, log text, error
 text, Markdown) that a person could not place.
 
 Usage:
   confusion_pass.py --repo REPO --base BASE --head HEAD --out OUT.md
-                    [--text FILE ...] [--model MODEL] [--effort EFFORT]
+                    [--text FILE ...] [--reader-knows TEXT] [--model MODEL] [--effort EFFORT]
 
 Each --text file goes in before the diff, in the order given (PR text first, then the
-commit message). The prompt file goes to $TMPDIR (set it to a directory of the task
-workdir). The report goes to OUT.md, and the claude stderr to OUT.md.err.
+commit message). Writes the list to OUT.md, and the claude stderr to OUT.md.err. Set
+TMPDIR to a directory that you own: the tool writes its prompt there.
 """
 import argparse
 import os
@@ -76,7 +76,7 @@ def main() -> int:
 
     tmpdir = os.environ.get("TMPDIR")
     if not tmpdir:
-        print("set TMPDIR to a directory of the task workdir", file=sys.stderr)
+        print("set TMPDIR to a directory that you own: the tool writes its prompts there", file=sys.stderr)
         return 2
     with tempfile.NamedTemporaryFile("w", dir=tmpdir, prefix="confusion-", suffix=".txt",
                                      delete=False, encoding="utf-8") as f:

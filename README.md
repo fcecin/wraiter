@@ -2,19 +2,19 @@
 
 Tools that make an AI read what it writes.
 
-An AI does not read its own output. What it writes never comes back as its input, so it does not act on it. Paste the output back in, and the same AI finds the fault at once.
+An AI does not take in its finished text as a new reader does. Its words stay in its context, but it never reads them again from the start, with only what the text has said so far. So it does not act on what is wrong with them. Paste the same text back in as a new message, and the same AI finds what is wrong at once.
 
-A writer also cannot see the words that it made up. It remembers what each one means, so the word looks clear to it. This is the curse of knowledge. A reader who did not watch the writing stops at the word and asks "what is this?".
+A writer also cannot see the words that it made up. It remembers what each one means, so the word looks clear to it. This is the curse of knowledge. A person who did not see the writing stumbles on the word and asks "what is this?".
 
-wraiter closes the loop. A reader with no context reads the text in order, the way a person reads a pull request. Each place where it stops goes back to the writer as input. The writer answers each one, and the reader reads the answer again, until it reads with no stop.
+wraiter makes each output the next input. A reader with no context reads the text in order, the way a person reads a pull request. Each stumble goes to a writer as its input, and each answer goes back to the reader, until the reader reads the line with no stumble.
 
 ## The tools
 
 | Tool | What it does | Model calls |
 | --- | --- | --- |
-| `coined_terms.py` | Lists the words that a change uses far more often than its base branch does. These are the words that the change made up. | none, under a second |
+| `coined_terms.py` | Lists the words that a change uses far more often than its base branch does. These are candidates for words that the change made up. | none, under a second |
 | `confusion_pass.py` | A reader with no context reads the PR text, the commit message and the diff, and lists each phrase that a person could not place. | one |
-| `reading_compiler.py` | A reader with a mental model reads the change one part at a time and never sees ahead. Each stumble goes to a writer, and each answer goes back to the reader. | one for each part, then the loop |
+| `reading_compiler.py` | The reader reads the change one part at a time and never sees ahead. Each stumble goes to the writer, and each answer goes back to the reader. | one for each part, then the loop |
 
 ## Requirements
 
@@ -23,10 +23,12 @@ wraiter closes the loop. A reader with no context reads the text in order, the w
 
 ## Use
 
-Words that a change made up, with no model:
+The words that a change may have made up, with no model:
 
     python3 coined_terms.py --repo REPO --base main --head my-branch \
         --text pr-body.md --text commit-msg.txt
+
+For each listed word, check whether the base branch uses it in the same sense, and whether the text says what it is where it first uses it. If neither is true, replace the word.
 
 One pass of a reader with no context:
 
@@ -40,21 +42,21 @@ The full loop:
         --text pr-body.md --text commit-msg.txt --out reading \
         --reader-knows "Nim, libp2p and the design of a messaging node"
 
-Put the PR title on the first line of the PR text file. `--reader-knows` sets what the reader knows before it reads. A reader who knows the field stops at a made-up word, but not at each term of the field. `TMPDIR` must be a directory that you own, because the tools write their prompts there.
+Put the PR title on the first line of the PR text file. `--reader-knows` says what the reader knows before it reads. A reader who knows the field stumbles on a made-up word, but not on each term of the field. `TMPDIR` must be a directory that you own, because the tools write their prompts there.
 
 ## How the reading compiler works
 
-1. **Segment.** It splits the change in the order of a reviewer: the PR title, each paragraph and each list of the PR text, the commit message, and then each diff hunk that adds text for a person to read (comments, doc comments, test and suite names, log text, error text, Markdown), with the code of the hunk.
-2. **Read.** A reader with no context reads one part at a time. It keeps a mental model: the terms that it was told, the terms that it had to guess, the facts that it accepts, and its open questions. For each sentence, it says what it now takes the sentence to mean, and where it stops. Each stop is a diagnostic at a file and a line. The PR text and the commit message come first. Then the files of the diff are read in parallel, each from the mental model after the texts.
-3. **Answer.** A writer that knows the whole change gets each stop as its input. It quotes a line before the stop that answers it, or it writes the line again.
-4. **Read again.** The reader reads each answer from the same mental model that it had at that point. A stop is closed when the reader no longer stops. Else its new stop goes back to step 3, for at most `--rounds` rounds.
+1. **Split.** The change is cut into parts in the order of a reviewer: the PR title, each paragraph and each list of the PR text, the commit message, and then each diff hunk that adds text for a person (comments, doc comments, test and suite names, log text, error text, Markdown), with the code of the hunk.
+2. **Read.** The reader is a `claude -p` call with no context. It reads one part at a time, and it keeps a mental model: the terms that it was told, the terms that it had to guess, the facts that it accepts, and its open questions. For each sentence, it says what it now takes the sentence to mean, and where it stumbles. The PR text and the commit message come first. Then each file of the diff is read from its own copy of the mental model that the reader has after the PR text and the commit message, so the files can be read in parallel.
+3. **Answer.** The writer is a second `claude -p` call. It gets the whole change and the stumbles as its input. For each stumble, it quotes a line before the stumble that answers it, or it writes a new version of the line.
+4. **Read again.** The reader reads each answer from the mental model that it had at that part. A stumble is closed when the reader no longer stumbles. Else its new stumble goes back to the writer, for at most `--rounds` rounds (default 2).
 
-The outputs are `PREFIX.md`, with one entry for each stop (the line, the phrase, the reader's question and guess, and the rewrite that the reader accepted), and `PREFIX.json`, with each part, each stop, each answer and each second reading.
+`PREFIX.md` has one entry for each stumble: its place (a file and a line, or a section of the PR text), the phrase, the reader's question and guess, and the last answer of the writer, marked as accepted or not. `PREFIX.json` has each part, each stumble, each answer, and the reread of each round.
 
 ## Limits
 
 - The text extraction knows Nim (comments, the names of `test`, `asyncTest` and `suite`, log calls, `err(...)`) and Markdown. For another language, add its patterns to `human_text` in `coined_terms.py`.
-- The reader is a model. It can stop where a person would not, and the reverse. The rewrites are proposals, so read each one before you apply it.
+- The reader is a model. It can stumble where a person would not, and the reverse. The writer's new lines are proposals, so read each one before you apply it.
 - The reading compiler makes one model call for each part of the change, and more for the loop. A pull request of 50 parts takes some minutes.
 
 ## License

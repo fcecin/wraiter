@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Lists the words that a change uses much more than the base text does: the words that it coins.
+"""Lists the words that a change uses far more often than its base branch does.
 
-A writer who makes up a word ("a copy of the message") stops seeing it as made up, because
-the writer remembers what it means. This script needs no model. It compares the words of the
-human-readable text that a change adds with the words of the same kind of text in the base
-tree, and lists the words that the change uses often and the base uses seldom or never.
+These are candidates for words that the change made up. A writer who makes up a word, for
+example "a copy of the message" for a message that a node received back from the network,
+stops seeing it as made up, because the writer remembers what it means. This script needs
+no model. It compares the frequency of each word in the text for a person that the change
+adds with the frequency of the word in the same kind of text in the base tree.
 
-Human-readable text is: Nim comments and doc comments, test and suite names, log messages,
+Text for a person is: Nim comments and doc comments, test and suite names, log messages,
 `err(...)` strings, Markdown lines, and each --text file (a PR text, a commit message).
-Words in backticks and code identifiers (camelCase, snake_case) are not counted.
+Words in backticks are skipped, and so are camelCase and snake_case words.
 
-Each listed word must be one of these: the base's own word in the same sense, a code
-identifier, or a new term that the text explains at its first use. Else replace it.
+For each listed word, check three things. Does the base branch use the word in the same
+sense? Is it a code name that the skip missed, such as a one-word proc name? Does the text
+say what it is where it first uses it? If the answer to all three is no, replace the word.
 
 Usage:
   coined_terms.py --repo REPO --base BASE --head HEAD [--text FILE ...] [--min N] [--ratio R]
@@ -138,7 +140,7 @@ def main():
     ap.add_argument("--text", action="append", default=[])
     ap.add_argument("--min", type=int, default=3, help="the least uses in the change (default 3)")
     ap.add_argument("--ratio", type=float, default=8.0,
-                    help="the least rate of the change over the base rate (default 8)")
+                    help="the least ratio of the frequency of a word in the change to its frequency in the base (default 8)")
     a = ap.parse_args()
 
     change = collections.Counter()
