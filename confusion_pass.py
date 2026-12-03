@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""A reader with no context reads a change as a reviewer does, and reports the words that confuse.
+
+The reader is `claude -p` with no tools, no settings and no saved session, so it does not
+know the words that the writer made up while working. It gets the PR text, the commit
+message and the diff, in that order, and reports each phrase in the human-readable parts
+(PR text, commit message, comments, doc comments, test and suite names, log text, error
+text, Markdown) that a person could not place.
+
+Usage:
+  confusion_pass.py --repo REPO --base BASE --head HEAD --out OUT.md
+                    [--text FILE ...] [--model MODEL] [--effort EFFORT]
+
+Each --text file goes in before the diff, in the order given (PR text first, then the
+commit message). The prompt file goes to $TMPDIR (set it to a directory of the task
+workdir). The report goes to OUT.md, and the claude stderr to OUT.md.err.
+"""
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+
+DEFAULT_READER_KNOWS = "the language of the project and the general design of such a project"
+PERSONA = (
+    "You review a change to a software project. You know {knows}. You did not take part in any discussion of this change, "
+    "and you have no other document. You have no tools. Answer in plain text."
+)
+
+TASK = """Read the material below in order, as a human reviewer reads a pull request on GitHub: the PR text, then the commit message, then the diff.
+
+Your only job is to find each place where the WORDS would confuse a careful human reader. Look at the PR text, the commit message, and, in the diff, only at the parts that a person reads: comments, doc comments (lines with `##`), test names, suite names, log messages, error strings, and Markdown docs. Read the code only as context for those parts.
+
+Report a place when:
+- it uses a word or a phrase as a term, and neither the text nor the code tells what it is (for example "a copy" with no word on what is copied, from where, and by whom);
+- it has two readings;
+- "the X", "it", "this" or "that" has no clear referent in the same line or the line before it;
+- it leans on a sentence that the reader does not have;
+- it says something that you cannot tie to the code that the diff shows.
+
+Do not report style, grammar, length, tone or formatting. Do not report a code identifier that the diff defines, or a well-known name of the language or of its libraries. Do not report a place that is clear.
+
+For each finding give:
+1. where it is (the file and the added line, or "PR text" or "commit message"),
+2. the exact phrase, in quotes,
+3. the question that a reader would ask,
+4. what you guess it means from the code, and how sure you are.
+
+Rank the findings, the most confusing first. If nothing confuses, write "No confusion found.".
+"""
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--repo", required=True)
+    ap.add_argument("--base", required=True)
+    ap.add_argument("--head", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--text", action="append", default=[], help="a text that goes before the diff")
+    ap.add_argument("--model", default="claude-opus-5-5")
+    ap.add_argument("--effort", default="high")
+    ap.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS,
+                    help="what the reader knows before it reads, for example \"Nim, libp2p and the design of a messaging node\"")
+    a = ap.parse_args()
+
+    diff = subprocess.run(
+        ["git", "-C", a.repo, "diff", "--no-color", f"{a.base}..{a.head}"],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    parts = [TASK]
+    for path in a.text:
+        with open(path, encoding="utf-8") as f:
+            parts.append(f"===== {os.path.basename(path)} =====\n{f.read().strip()}\n")
+    parts.append(f"===== the diff ({a.base}..{a.head}) =====\n{diff}")
+    prompt = "\n\n".join(parts)
+
+    tmpdir = os.environ.get("TMPDIR")
+    if not tmpdir:
+        print("set TMPDIR to a directory of the task workdir", file=sys.stderr)
+        return 2
+    with tempfile.NamedTemporaryFile("w", dir=tmpdir, prefix="confusion-", suffix=".txt",
+                                     delete=False, encoding="utf-8") as f:
+        f.write(prompt)
+        prompt_path = f.name
+
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    cmd = [
+        "claude", "-p", "--tools", "", "--setting-sources", "", "--strict-mcp-config",
+        "--no-session-persistence", "--system-prompt", PERSONA.format(knows=a.reader_knows),
+        "--model", a.model, "--effort", a.effort,
+    ]
+    with open(prompt_path, encoding="utf-8") as fin, open(a.out, "w", encoding="utf-8") as fout, \
+            open(a.out + ".err", "w", encoding="utf-8") as ferr:
+        rc = subprocess.run(cmd, stdin=fin, stdout=fout, stderr=ferr, env=env).returncode
+    print(f"{a.out}: exit {rc}, prompt {len(prompt)} chars ({prompt_path})")
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

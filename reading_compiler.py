@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Runs a cold reader over a change in reading order, and loops its stumbles back to a writer.
+
+An AI does not read what it writes: its output never comes back as its input, so it does
+not act on it. This tool makes each output the next input:
+
+1. segment  The PR text, the commit message, then each diff hunk that adds human-readable
+            text (comments, doc comments, test and suite names, log and error text,
+            Markdown), with the code around it. This is the order of a reviewer.
+2. read     A reader with no context and an explicit mental model (the terms it was told,
+            the terms it guessed, the facts it accepts, its open questions) reads one
+            segment at a time and never sees ahead. For each sentence it says what it now
+            takes it to mean, and where it stumbles.
+3. answer   A writer with the whole change gets the stumbles as its input. For each one it
+            quotes an earlier line that answers it, or it writes the line again.
+4. reread   The reader reads each new line, or each quoted answer, from the same mental
+            model that it had at that point. A stumble is closed when the reader no longer
+            stumbles. Else the new stumble goes back to step 3, for at most --rounds rounds.
+
+The writer and the reader are `claude -p` with no tools, no settings and no saved session.
+
+Usage:
+  reading_compiler.py --repo REPO --base BASE --head HEAD --out PREFIX
+                      [--text FILE ...] [--reader-model M] [--writer-model M]
+                      [--effort E] [--jobs N] [--rounds N]
+
+Each --text file is read before the diff, in the order given (the PR text with its title
+on the first line, then the commit message). Writes PREFIX.md (the diagnostics) and
+PREFIX.json (each segment, each stumble, each answer and each reread). Set TMPDIR to a
+directory of the task workdir.
+"""
+import argparse
+import concurrent.futures
+import copy
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from coined_terms import human_text  # noqa: E402
+
+DEFAULT_READER_KNOWS = "the language of the project and the general design of such a project"
+
+READER_SYSTEM = (
+    "You read a change to a software project. You know {knows}. You did not take part in any discussion of this change. "
+    "You read it in order, one part at a time, and you never see what comes later. "
+    "You have no tools."
+)
+WRITER_SYSTEM = (
+    "You wrote a change to a software project. The reader knows {knows}. You know the whole change. A reader with no context read "
+    "it in order and stumbled. You have no tools."
+)
+
+READ_TASK = """Your knowledge so far, from the parts that you already read (JSON):
+{state}
+
+The next part is {kind} at {where}:
+----- text -----
+{text}
+----- end of text -----
+{code}
+Read the text sentence by sentence. A comment block, a test name, a log message and a bullet each count as one sentence. Read as a careful human reader does, with only your knowledge so far, the text and the code shown.
+
+For each sentence give:
+- "said": what you now take the sentence to mean, in one line;
+- "stumbles": each place where a careful human reader stops. That is a word or a phrase that the text uses as a term and that you cannot place (what is it, where does it come from, who makes it?); a phrase with two readings; "the X", "it", "this" or "that" with no clear referent; a claim that you cannot tie to your knowledge or to the code shown; or a contradiction with your knowledge. For each stumble give the exact phrase, its kind, the question that you would ask, and your guess.
+
+Do not report style, grammar, length, tone or formatting. Do not report a code identifier that the code shown defines, or a well-known name of the language or of its libraries.
+
+Then update your knowledge: each term that you learned ("told" if the text said what it is, "guessed" if you guessed), the facts that you now accept, and the questions of your knowledge that this part answered.
+
+Answer with one JSON object and nothing else:
+{{"sentences": [{{"text": "...", "said": "...", "stumbles": [{{"phrase": "...", "kind": "term|two-readings|referent|unsupported|contradiction", "question": "...", "guess": "..."}}]}}],
+ "learned": [{{"term": "...", "meaning": "...", "source": "told|guessed"}}],
+ "facts": ["..."],
+ "answered": ["..."]}}
+"""
+
+ANSWER_TASK = """A reader with no context read your change in order, and stumbled at the places listed at the end. The reader has only the lines before each stumble, so a later line does not help it.
+
+For each stumble, give one result:
+- "answered-before": a line BEFORE the stumble already answers the question. Quote that line exactly.
+- "rewrite": give the full new text of the line (the whole sentence, the whole comment block with its comment marks, the whole test name, or the whole bullet), so that a reader with the same knowledge does not stumble. Name the thing exactly: what it is and where it comes from. Use the words of the code and of its base branch. Do not make up a new term. Keep the length close to the old text.
+
+===== the text =====
+{texts}
+
+===== the diff =====
+{diff}
+
+===== the stumbles =====
+{stumbles}
+
+Answer with one JSON object and nothing else:
+{{"answers": [{{"id": "...", "result": "answered-before|rewrite", "quote": "...", "new_text": "..."}}]}}
+"""
+
+REREAD_TASK = """Your knowledge so far, from the parts that you already read (JSON):
+{state}
+
+At {where} you stumbled on "{phrase}" ({kind}). You asked: {question}
+
+{offer}
+
+Read it with only your knowledge so far. If a careful human reader still stops at any phrase of it, list each stumble. Same rules as before: terms that you cannot place, two readings, no referent, unsupported claims, contradictions. No style, grammar, length or tone.
+
+Answer with one JSON object and nothing else:
+{{"closed": true|false, "stumbles": [{{"phrase": "...", "kind": "...", "question": "...", "guess": "..."}}]}}
+"""
+
+
+def ask(system, prompt, model, effort, workdir):
+    """One `claude -p` call with no tools, no settings and no saved session. Returns a JSON object."""
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    cmd = ["claude", "-p", "--tools", "", "--setting-sources", "", "--strict-mcp-config",
+           "--no-session-persistence", "--system-prompt", system, "--model", model,
+           "--effort", effort]
+    for attempt in range(2):
+        out = subprocess.run(cmd, input=prompt, capture_output=True, text=True, env=env,
+                             cwd=workdir).stdout
+        start, end = out.find("{"), out.rfind("}")
+        if start != -1 and end > start:
+            try:
+                return json.loads(out[start:end + 1])
+            except json.JSONDecodeError:
+                pass
+        prompt = prompt + "\n\nYour last answer was not one valid JSON object. Answer with the JSON object only."
+    return {"error": "no JSON", "raw": out[-2000:]}
+
+
+def text_segments(paths):
+    """The segments of each text file: its first line as a title, then each block."""
+    segs = []
+    for path in paths:
+        name = os.path.basename(path)
+        with open(path, encoding="utf-8") as f:
+            body = f.read().strip("\n")
+        blocks = re.split(r"\n\s*\n", body)
+        heading = ""
+        for i, block in enumerate(blocks):
+            block = block.strip()
+            if not block:
+                continue
+            if i == 0 and "\n" in block:
+                first, rest = block.split("\n", 1)
+                segs.append({"kind": "the title", "where": f"{name}:title", "text": first, "code": ""})
+                block = rest.strip()
+                if not block:
+                    continue
+            elif i == 0:
+                segs.append({"kind": "the title", "where": f"{name}:title", "text": block, "code": ""})
+                continue
+            if re.match(r"^#{1,6} ", block) and "\n" not in block:
+                heading = block.lstrip("# ")
+                continue
+            if re.match(r"^#{1,6} ", block):
+                heading, block = block.split("\n", 1)
+                heading = heading.lstrip("# ")
+            kind = "a list" if block.lstrip().startswith(("* ", "- ")) else "a paragraph"
+            where = f"{name}, section {heading}" if heading else name
+            segs.append({"kind": kind, "where": where, "text": block, "code": ""})
+    return segs
+
+
+def diff_segments(repo, base, head):
+    """One segment for each diff hunk that adds human-readable text, with the hunk as code."""
+    out = subprocess.run(["git", "-C", repo, "diff", "--no-color", "-U2", f"{base}..{head}"],
+                         check=True, capture_output=True, text=True, errors="replace").stdout
+    segs, path, hunk, units, lineno = [], None, [], [], 0
+
+    def flush():
+        if path and units:
+            code = "\n".join(hunk[:60])
+            segs.append({"kind": "added text in the diff", "where": f"{path}:{units[0][0]}",
+                         "text": "\n".join(f"L{n}: {t}" for n, t in units),
+                         "code": f"The code of the hunk, for context:\n{code}\n", "path": path})
+
+    for line in out.splitlines():
+        if line.startswith("diff --git"):
+            flush()
+            path, hunk, units = None, [], []
+        elif line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("@@"):
+            flush()
+            hunk, units = [], []
+            lineno = int(re.search(r"\+(\d+)", line).group(1))
+        elif path and line[:1] in ("+", " ", "-"):
+            hunk.append(line)
+            if line.startswith("+"):
+                text = human_text(path, line[1:]).strip()
+                if text:
+                    units.append((lineno, text))
+            if not line.startswith("-"):
+                lineno += 1
+    flush()
+    return segs
+
+
+def fold(state, result, where):
+    """Adds what the reader learned from one segment to its knowledge."""
+    for t in result.get("learned", []):
+        if t.get("term"):
+            state["terms"][t["term"]] = {"meaning": t.get("meaning", ""),
+                                         "source": t.get("source", ""), "at": where}
+    state["facts"] = (state["facts"] + result.get("facts", []))[-60:]
+    state["answered"] = (state["answered"] + result.get("answered", []))[-30:]
+    for s in result.get("sentences", []):
+        for st in s.get("stumbles", []):
+            state["open"].append({"at": where, "question": st.get("question", "")})
+    state["open"] = state["open"][-30:]
+
+
+def read_run(segs, state, a, workdir):
+    """Reads the segments in order from `state`. Returns (segment, state before, result) rows."""
+    rows = []
+    for seg in segs:
+        before = copy.deepcopy(state)
+        prompt = READ_TASK.format(state=json.dumps(state, indent=1), kind=seg["kind"],
+                                  where=seg["where"], text=seg["text"], code=seg["code"])
+        result = ask(READER_SYSTEM.format(knows=a.reader_knows), prompt, a.reader_model, a.effort, workdir)
+        fold(state, result, seg["where"])
+        rows.append((seg, before, result))
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--repo", required=True)
+    ap.add_argument("--base", required=True)
+    ap.add_argument("--head", required=True)
+    ap.add_argument("--out", required=True, help="the prefix of the .md and .json outputs")
+    ap.add_argument("--text", action="append", default=[])
+    ap.add_argument("--reader-model", default="claude-sonnet-5-5")
+    ap.add_argument("--writer-model", default="claude-opus-5-5")
+    ap.add_argument("--effort", default="high")
+    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--rounds", type=int, default=2)
+    ap.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS,
+                    help="what the reader knows before it reads, for example \"Nim, libp2p and the design of a messaging node\"")
+    a = ap.parse_args()
+    tmp = os.environ.get("TMPDIR")
+    if not tmp:
+        print("set TMPDIR to a directory of the task workdir", file=sys.stderr)
+        return 2
+    workdir = tempfile.mkdtemp(prefix="reader-", dir=tmp)
+
+    # 1, 2: the texts in order, then each file of the diff from the state after the texts.
+    state = {"terms": {}, "facts": [], "open": [], "answered": []}
+    rows = read_run(text_segments(a.text), state, a, workdir)
+    by_file = {}
+    for seg in diff_segments(a.repo, a.base, a.head):
+        by_file.setdefault(seg["path"], []).append(seg)
+    with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+        futures = [pool.submit(read_run, segs, copy.deepcopy(state), a, workdir)
+                   for segs in by_file.values()]
+        for f in futures:
+            rows.extend(f.result())
+
+    stumbles = []
+    for seg, before, result in rows:
+        for s in result.get("sentences", []):
+            for st in s.get("stumbles", []):
+                stumbles.append({"id": f"s{len(stumbles) + 1}", "where": seg["where"],
+                                 "line": s.get("text", ""), "phrase": st.get("phrase", ""),
+                                 "kind": st.get("kind", ""), "question": st.get("question", ""),
+                                 "guess": st.get("guess", ""), "state": before, "rounds": []})
+    print(f"read {len(rows)} segments, {len(stumbles)} stumbles", file=sys.stderr)
+
+    # 3, 4: the stumbles go to the writer, and each answer goes back to the reader.
+    texts = "\n\n".join(open(p, encoding="utf-8").read() for p in a.text)
+    diff = subprocess.run(["git", "-C", a.repo, "diff", "--no-color", f"{a.base}..{a.head}"],
+                          check=True, capture_output=True, text=True, errors="replace").stdout
+    open_ids = [s["id"] for s in stumbles]
+    by_id = {s["id"]: s for s in stumbles}
+    for rnd in range(1, a.rounds + 1):
+        if not open_ids:
+            break
+        listing = json.dumps([{k: by_id[i][k] for k in ("id", "where", "line", "phrase", "kind", "question", "guess")}
+                              for i in open_ids], indent=1)
+        answers = ask(WRITER_SYSTEM.format(knows=a.reader_knows), ANSWER_TASK.format(texts=texts, diff=diff, stumbles=listing),
+                      a.writer_model, a.effort, workdir).get("answers", [])
+        answer_of = {x.get("id"): x for x in answers}
+
+        def reread(sid):
+            s, ans = by_id[sid], answer_of.get(sid, {})
+            if ans.get("result") == "answered-before":
+                offer = f"The author says that this earlier line answers your question:\n{ans.get('quote', '')}\nDoes it?"
+            else:
+                offer = f"The author wrote the line again. The new text is:\n{ans.get('new_text', '')}"
+            prompt = REREAD_TASK.format(state=json.dumps(s["state"], indent=1), where=s["where"],
+                                        phrase=s["phrase"], kind=s["kind"], question=s["question"],
+                                        offer=offer)
+            return sid, ans, ask(READER_SYSTEM.format(knows=a.reader_knows), prompt, a.reader_model, a.effort, workdir)
+
+        still = []
+        with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+            for sid, ans, back in pool.map(reread, open_ids):
+                s = by_id[sid]
+                s["rounds"].append({"round": rnd, "answer": ans, "reread": back})
+                if not back.get("closed", False):
+                    still.append(sid)
+                    nxt = (back.get("stumbles") or [{}])[0]
+                    if nxt.get("question"):
+                        s["line"] = ans.get("new_text") or s["line"]
+                        s.update({k: nxt.get(k, s[k]) for k in ("phrase", "kind", "question", "guess")})
+        open_ids = still
+
+    # Output.
+    with open(a.out + ".json", "w", encoding="utf-8") as f:
+        json.dump({"segments": [{"seg": seg, "result": result} for seg, _, result in rows],
+                   "stumbles": stumbles}, f, indent=1)
+    closed = [s for s in stumbles if s["id"] not in open_ids]
+    with open(a.out + ".md", "w", encoding="utf-8") as f:
+        f.write(f"# Reading of {a.base}..{a.head}\n\n{len(rows)} segments, {len(stumbles)} stumbles, "
+                f"{len(closed)} closed, {len(open_ids)} still open after {a.rounds} rounds.\n")
+        for s in stumbles:
+            last = s["rounds"][-1] if s["rounds"] else {}
+            ans = last.get("answer", {})
+            state = "OPEN" if s["id"] in open_ids else "closed"
+            f.write(f"\n## {s['where']} ({state})\n\n- line: {s['line']}\n- phrase: \"{s['phrase']}\" ({s['kind']})\n"
+                    f"- reader asks: {s['question']}\n- reader guessed: {s['guess']}\n")
+            if ans.get("result") == "answered-before":
+                f.write(f"- author: an earlier line answers it: {ans.get('quote', '')}\n")
+            elif ans:
+                f.write(f"- rewrite: {ans.get('new_text', '')}\n")
+            if state == "OPEN":
+                back = last.get("reread", {})
+                f.write(f"- reader on the last answer: {json.dumps(back.get('stumbles', []))}\n")
+    print(f"{a.out}.md: {len(stumbles)} stumbles, {len(closed)} closed, {len(open_ids)} open")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
