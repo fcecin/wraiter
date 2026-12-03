@@ -68,14 +68,16 @@ Read the text sentence by sentence. A comment block, a test name, a log message 
 
 For each sentence give:
 - "said": what you now take the sentence to mean, in one line;
-- "stumbles": each place where a careful human reader stops. That is a word or a phrase that the text uses as a term and that you cannot place (what is it, where does it come from, who makes it?); a phrase with two readings; "the X", "it", "this" or "that" with no clear referent; a claim that you cannot tie to your knowledge or to the code shown; or a contradiction with your knowledge. For each stumble give the exact phrase, its kind, the question that you would ask, and your guess.
+- "stumbles": each place where a careful human reader stops. That is a word or a phrase that the text uses as a term and that you cannot place (what is it, where does it come from, who makes it?); a phrase with two readings; "the X", "it", "this" or "that" with no clear referent; a claim that you cannot tie to your knowledge or to the code shown; or a contradiction with your knowledge. For each stumble give the exact phrase, its kind, its severity, the question that you would ask, and your guess.
+
+The severity is "blocks" when a person has to stop and guess, even if the guess is easy. That is a word or a phrase that the text uses as a term, when neither the text so far nor what you know says what it is (for example "a copy of the message", when nothing said what is copied, from where, and by whom); a phrase with two readings; or "the X", "it", "this" or "that" that makes you guess what it points to. The severity is "slows" when the same sentence answers the question at once, or when you only want to check a claim against code that you cannot see. Most sentences have no stumble. Do not list a stumble only to have one.
 
 Do not report style, grammar, length, tone or formatting. Do not report a code identifier that the code shown defines, or a well-known name of the language or of its libraries.
 
 Then update your knowledge: each term that you learned ("told" if the text said what it is, "guessed" if you guessed), the facts that you now accept, and the questions of your knowledge that this part answered.
 
 Answer with one JSON object and nothing else:
-{{"sentences": [{{"text": "...", "said": "...", "stumbles": [{{"phrase": "...", "kind": "term|two-readings|referent|unsupported|contradiction", "question": "...", "guess": "..."}}]}}],
+{{"sentences": [{{"text": "...", "said": "...", "stumbles": [{{"phrase": "...", "kind": "term|two-readings|referent|unsupported|contradiction", "severity": "blocks|slows", "question": "...", "guess": "..."}}]}}],
  "learned": [{{"term": "...", "meaning": "...", "source": "told|guessed"}}],
  "facts": ["..."],
  "answered": ["..."]}}
@@ -107,7 +109,7 @@ At {where} you stumbled on "{phrase}" ({kind}). You asked: {question}
 
 {offer}
 
-Read it with only your knowledge so far. If a careful human reader still stops at any phrase of it, list each stumble. Same rules as before: terms that you cannot place, two readings, no referent, unsupported claims, contradictions. No style, grammar, length or tone.
+Read it with only your knowledge so far. If a person still has to stop and guess at a phrase of it, even if the guess is easy, list that stumble. Same rules as before: terms that you cannot place, two readings, no referent, unsupported claims, contradictions. No style, grammar, length or tone. Do not list a stumble only to have one.
 
 Answer with one JSON object and nothing else:
 {{"closed": true|false, "stumbles": [{{"phrase": "...", "kind": "...", "question": "...", "guess": "..."}}]}}
@@ -217,9 +219,10 @@ def fold(state, result, where):
 
 
 def read_run(segs, state, a, workdir):
-    """Reads the segments in order from `state`. Returns (segment, state before, result) rows."""
+    """Reads the parts in order from `state`. Returns (part, state before, result) rows."""
     rows = []
     for seg in segs:
+        print(f"read {seg['where']}", file=sys.stderr, flush=True)
         before = copy.deepcopy(state)
         prompt = READ_TASK.format(state=json.dumps(state, indent=1), kind=seg["kind"],
                                   where=seg["where"], text=seg["text"], code=seg["code"])
@@ -241,6 +244,9 @@ def main():
     ap.add_argument("--effort", default="high")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--rounds", type=int, default=2)
+    ap.add_argument("--batch", type=int, default=15, help="the stumbles in each call of the writer")
+    ap.add_argument("--resume", action="store_true",
+                    help="take the read phase from PREFIX.read.json when it exists")
     ap.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS,
                     help="what the reader knows before it reads, for example \"Nim, libp2p and the design of a messaging node\"")
     a = ap.parse_args()
@@ -251,16 +257,24 @@ def main():
     workdir = tempfile.mkdtemp(prefix="reader-", dir=tmp)
 
     # 1, 2: the texts in order, then each file of the diff from the state after the texts.
-    state = {"terms": {}, "facts": [], "open": [], "answered": []}
-    rows = read_run(text_segments(a.text), state, a, workdir)
-    by_file = {}
-    for seg in diff_segments(a.repo, a.base, a.head):
-        by_file.setdefault(seg["path"], []).append(seg)
-    with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
-        futures = [pool.submit(read_run, segs, copy.deepcopy(state), a, workdir)
-                   for segs in by_file.values()]
-        for f in futures:
-            rows.extend(f.result())
+    checkpoint = a.out + ".read.json"
+    if a.resume and os.path.exists(checkpoint):
+        with open(checkpoint, encoding="utf-8") as f:
+            rows = [tuple(r) for r in json.load(f)]
+        print(f"resumed {len(rows)} parts from {checkpoint}", file=sys.stderr)
+    else:
+        state = {"terms": {}, "facts": [], "open": [], "answered": []}
+        rows = read_run(text_segments(a.text), state, a, workdir)
+        by_file = {}
+        for seg in diff_segments(a.repo, a.base, a.head):
+            by_file.setdefault(seg["path"], []).append(seg)
+        with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+            futures = [pool.submit(read_run, segs, copy.deepcopy(state), a, workdir)
+                       for segs in by_file.values()]
+            for f in futures:
+                rows.extend(f.result())
+        with open(checkpoint, "w", encoding="utf-8") as f:
+            json.dump(rows, f, indent=1)
 
     stumbles = []
     for seg, before, result in rows:
@@ -268,24 +282,37 @@ def main():
             for st in s.get("stumbles", []):
                 stumbles.append({"id": f"s{len(stumbles) + 1}", "where": seg["where"],
                                  "line": s.get("text", ""), "phrase": st.get("phrase", ""),
-                                 "kind": st.get("kind", ""), "question": st.get("question", ""),
+                                 "kind": st.get("kind", ""),
+                                 "severity": st.get("severity", "blocks"),
+                                 "question": st.get("question", ""),
                                  "guess": st.get("guess", ""), "state": before, "rounds": []})
-    print(f"read {len(rows)} segments, {len(stumbles)} stumbles", file=sys.stderr)
+    blocking = [s for s in stumbles if s["severity"] != "slows"]
+    print(f"read {len(rows)} parts: {len(blocking)} stumbles that block, "
+          f"{len(stumbles) - len(blocking)} that slow", file=sys.stderr)
 
     # 3, 4: the stumbles go to the writer, and each answer goes back to the reader.
     texts = "\n\n".join(open(p, encoding="utf-8").read() for p in a.text)
     diff = subprocess.run(["git", "-C", a.repo, "diff", "--no-color", f"{a.base}..{a.head}"],
                           check=True, capture_output=True, text=True, errors="replace").stdout
-    open_ids = [s["id"] for s in stumbles]
+    open_ids = [s["id"] for s in blocking]
     by_id = {s["id"]: s for s in stumbles}
     for rnd in range(1, a.rounds + 1):
         if not open_ids:
             break
-        listing = json.dumps([{k: by_id[i][k] for k in ("id", "where", "line", "phrase", "kind", "question", "guess")}
-                              for i in open_ids], indent=1)
-        answers = ask(WRITER_SYSTEM.format(knows=a.reader_knows), ANSWER_TASK.format(texts=texts, diff=diff, stumbles=listing),
-                      a.writer_model, a.effort, workdir).get("answers", [])
-        answer_of = {x.get("id"): x for x in answers}
+        batches = [open_ids[i:i + a.batch] for i in range(0, len(open_ids), a.batch)]
+
+        def answer(batch):
+            listing = json.dumps([{k: by_id[i][k] for k in ("id", "where", "line", "phrase", "kind", "question", "guess")}
+                                  for i in batch], indent=1)
+            print(f"round {rnd}: the writer answers {len(batch)} stumbles", file=sys.stderr, flush=True)
+            return ask(WRITER_SYSTEM.format(knows=a.reader_knows),
+                       ANSWER_TASK.format(texts=texts, diff=diff, stumbles=listing),
+                       a.writer_model, a.effort, workdir).get("answers", [])
+
+        answer_of = {}
+        with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+            for answers in pool.map(answer, batches):
+                answer_of.update({x.get("id"): x for x in answers})
 
         def reread(sid):
             s, ans = by_id[sid], answer_of.get(sid, {})
@@ -315,11 +342,13 @@ def main():
     with open(a.out + ".json", "w", encoding="utf-8") as f:
         json.dump({"segments": [{"seg": seg, "result": result} for seg, _, result in rows],
                    "stumbles": stumbles}, f, indent=1)
-    closed = [s for s in stumbles if s["id"] not in open_ids]
+    closed = [s for s in blocking if s["id"] not in open_ids]
+    slowing = [s for s in stumbles if s["severity"] == "slows"]
     with open(a.out + ".md", "w", encoding="utf-8") as f:
-        f.write(f"# Reading of {a.base}..{a.head}\n\n{len(rows)} segments, {len(stumbles)} stumbles, "
-                f"{len(closed)} closed, {len(open_ids)} still open after {a.rounds} rounds.\n")
-        for s in stumbles:
+        f.write(f"# Reading of {a.base}..{a.head}\n\n{len(rows)} parts. {len(blocking)} stumbles block a "
+                f"reader: {len(closed)} closed, {len(open_ids)} still open after {a.rounds} rounds. "
+                f"{len(slowing)} more only slow a reader, and are listed at the end.\n")
+        for s in blocking:
             last = s["rounds"][-1] if s["rounds"] else {}
             ans = last.get("answer", {})
             state = "OPEN" if s["id"] in open_ids else "closed"
@@ -335,7 +364,11 @@ def main():
             if state == "OPEN":
                 back = last.get("reread", {})
                 f.write(f"- reader on the last answer: {json.dumps(back.get('stumbles', []))}\n")
-    print(f"{a.out}.md: {len(stumbles)} stumbles, {len(closed)} closed, {len(open_ids)} open")
+        f.write("\n## Stumbles that only slow a reader\n\n")
+        for s in slowing:
+            f.write(f"- {s['where']}: \"{s['phrase']}\" ({s['kind']}): {s['question']}\n")
+    print(f"{a.out}.md: {len(blocking)} blocking stumbles, {len(closed)} closed, {len(open_ids)} open, "
+          f"{len(slowing)} slowing")
     return 0
 
 
