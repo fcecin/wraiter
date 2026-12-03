@@ -12,6 +12,7 @@ wraiter makes each output the next input. A reader with no context reads the tex
 
 | Tool | What it does | Model calls |
 | --- | --- | --- |
+| `wraiter.py rewrite` | Text in, text out. The reader reads the text one block at a time. When it stumbles on a block, the writer writes the block again, and the reader reads the new block before it goes on. | about two for each block |
 | `coined_terms.py` | Lists the words that a change uses far more often than its base branch does. These are candidates for words that the change made up. | none, under a second |
 | `confusion_pass.py` | A reader with no context reads the PR text, the commit message and the diff, and lists each phrase that a person could not place. | one |
 | `reading_compiler.py` | The reader reads the change one part at a time and never sees ahead. Each stumble goes to the writer, and each answer goes back to the reader. | one for each part, then the loop |
@@ -22,6 +23,14 @@ wraiter makes each output the next input. A reader with no context reads the tex
 - The Claude Code CLI (`claude`), logged in. The tools run `claude -p` with no tools, no settings and no saved session. They use no API key.
 
 ## Use
+
+Rewrite a text until the reader reads it with no stumble that blocks it:
+
+    TMPDIR=$PWD/tmp python3 wraiter.py rewrite --in pr-body.md --out pr-body.new.md \
+        --context change.diff \
+        --reader-knows "Nim, libp2p and the design of a messaging node"
+
+The reader gets only the text. The writer also gets each `--context` file (for example the diff that the text describes), so that each new line stays true. `pr-body.new.md.log.md` lists each change, with the stumble that caused it. A stumble blocks the reader when a person has to stop and guess, even if the guess is easy: a term that the text uses before it says what it is, a phrase with two readings, or "it" or "the X" with no clear referent.
 
 The words that a change may have made up, with no model:
 
