@@ -68,6 +68,17 @@ Put the PR title on the first line of the PR text file. `--reader-knows` says wh
 - The reader is a model. It can stumble where a person would not, and the reverse. The writer's new lines are proposals, so read each one before you apply it.
 - The reading compiler makes one model call for each part of the change, and more for the loop. A pull request of 50 parts takes some minutes.
 
+## How it was checked
+
+- On a pull request whose text said "a copy of the message" in about 40 places, with no word on what is copied, `coined_terms.py` listed "copy" first: 49 uses in the change, against 50 in all of the base branch.
+- `confusion_pass.py` found the same word with no context: "What is a 'copy'? Who receives it, from where, and through which protocol?"
+- The reader of `wraiter.py rewrite` blocks on that phrase at its first two uses in the old text. After a rewrite in the words of the base branch, it read each block of four PR texts with no stumble that blocks it.
+- A first version of the reader marked a stumble as blocking only when it had no sure guess. It let "a copy" pass, because the guess was easy. A person still has to stop and guess, so the rule now blocks on each guess. Run the same check after each change to a prompt: the reader must block on a made-up word in a known text, and must read a plain text with no blocking stumble.
+
+## Publication
+
+Published at [github.com/fcecin/wraiter](https://github.com/fcecin/wraiter). See [PUBLISHING.md](PUBLISHING.md) for how it is maintained.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
