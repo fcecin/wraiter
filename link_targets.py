@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Lists each code link of a Markdown text with the line that it opens, so that a person or a
-reader can check that the link text names what the link shows.
+"""Lists each code link of a Markdown text with the lines that it opens.
 
-A link text that names something other than its target confuses a reader: "the two passes"
-on a link to one line, or "the reply" on a link to a timeout. This tool resolves each link
-to its target line and prints the pair.
+A person, or the model that --check runs, can then see whether each link text names what
+its link shows. A link text that names something else confuses a reader: "the two passes"
+on a link to one line, or "the reply" on a link to a timeout.
 
 Links that it resolves:
 - relative GitHub blob links: `../blob/<commit>/<path>#L<n>` (or `#L<n>-L<m>`)
-- full GitHub blob links: `https://github.com/<owner>/<repo>/blob/<commit>/<path>#L<n>`,
-  when --repo is a clone that has the commit
+- full GitHub blob links: `https://github.com/<owner>/<repo>/blob/<commit>/<path>#L<n>`
 
-With --check, a reader with no context (`claude -p` with no tools, no settings and no saved
-session) judges each pair, and the tool prints only the links whose text does not name what
-the line shows.
+Both kinds need the commit in the clone at --repo. The tool does not check the owner or the
+repository name of a full link. A range (`#L<n>-L<m>`) or --context gives several lines.
+
+With --check, a model with no context (`claude -p` with no tools, no settings and no saved
+session) judges each pair of a link text and its lines. The tool then prints the links
+whose text does not name what the lines show, and a count.
 
 Usage:
   link_targets.py --repo REPO TEXT.md [--context N] [--check] [--model M]
@@ -44,7 +45,7 @@ def main():
     ap.add_argument("--repo", required=True)
     ap.add_argument("text")
     ap.add_argument("--context", type=int, default=0, help="lines to show after the target line")
-    ap.add_argument("--check", action="store_true", help="have a reader judge each pair")
+    ap.add_argument("--check", action="store_true", help="have a model judge each pair of a link text and the lines that it opens")
     ap.add_argument("--model", default="claude-opus-5-5")
     a = ap.parse_args()
     pairs = []

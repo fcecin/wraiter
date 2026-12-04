@@ -245,7 +245,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--batch", type=int, default=15, help="the stumbles in each call of the writer")
-    ap.add_argument("--style", default="", help="the style rules of the project, for the writer")
+    ap.add_argument("--style", default="", help="the style rules of the change under review, which the writer follows in its rewrites")
     ap.add_argument("--resume", action="store_true",
                     help="take the read phase from PREFIX.read.json when it exists")
     ap.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS,
@@ -287,6 +287,7 @@ def main():
                                  "severity": st.get("severity", "blocks"),
                                  "question": st.get("question", ""),
                                  "guess": st.get("guess", ""), "state": before, "rounds": []})
+                stumbles[-1]["first"] = {k: stumbles[-1][k] for k in ("line", "phrase", "kind", "question", "guess")}
     blocking = [s for s in stumbles if s["severity"] != "slows"]
     print(f"read {len(rows)} parts: {len(blocking)} stumbles that block, "
           f"{len(stumbles) - len(blocking)} that slow", file=sys.stderr)
@@ -354,8 +355,9 @@ def main():
             last = s["rounds"][-1] if s["rounds"] else {}
             ans = last.get("answer", {})
             state = "OPEN" if s["id"] in open_ids else "closed"
-            f.write(f"\n## {s['where']} ({state})\n\n- line: {s['line']}\n- phrase: \"{s['phrase']}\" ({s['kind']})\n"
-                    f"- reader asks: {s['question']}\n- reader guessed: {s['guess']}\n")
+            first = s.get("first", s)
+            f.write(f"\n## {s['where']} ({state})\n\n- line: {first['line']}\n- phrase: \"{first['phrase']}\" ({first['kind']})\n"
+                    f"- reader asks: {first['question']}\n- reader guessed: {first['guess']}\n")
             done = state == "closed"
             if ans.get("result") == "answered-before":
                 label = "the reader agrees that an earlier line answers it" if done else "the writer quotes an earlier line, and the reader still stumbles"
