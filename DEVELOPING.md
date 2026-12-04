@@ -4,7 +4,7 @@ This file gives the design of wraiter and the rules for a change to it. Read it 
 
 wraiter is a set of command-line tools. Each tool gives a text to a language model that reads it as a person with no context does, and reports each place where it stumbles. That model is the *reader*. Some tools also have a second model call, the *writer*, which writes a new form of a block where the reader stumbled.
 
-This file gives the target design. On December 4, 2026, the code is still in the scripts `wraiter.py`, `reading_compiler.py`, `confusion_pass.py`, `coined_terms.py`, `link_targets.py` and `html_blocks.py`. The section "The order of the work" says how it moves into the design.
+This file gives the design. On December 4, 2026, the commands `wraiter.py read` and `wraiter.py rewrite` run as workflows of components. The code of `reading_compiler.py`, `confusion_pass.py`, `coined_terms.py` and `link_targets.py` is still in those scripts, and the section "The order of the work" says how it moves into the design.
 
 ## The design
 
@@ -52,7 +52,8 @@ The stages pass records as JSON Lines: one JSON object on each line. A record is
 | `attach-links` | Adds to each block the lines that each of its code links opens, read with `git show` from a local clone of the repository that the links point to. The user gives its path. | no | `link_view()` in `wraiter.py`, `pairs_of()` in `link_targets.py` |
 | `detect-coined` | Adds the words that a change uses far more often than its base branch. | no | `coined_terms.py` |
 | `judge-links` | Adds, for each code link, if its text names what its lines show. | model | `link_targets.py --check` |
-| `read` | Reads the blocks in order with one state of knowledge, and adds a `reading` to each text block. | model | `READ_TASK` and `fold()` in `reading_compiler.py` |
+| `walk` | Gives each text block, in order, to the steps that it gets as options, and carries the knowledge of the reader from block to block: after the steps, the knowledge grows by the last `reading` of the block. So a block that a writer changed is read before the next block with its new text. It calls a model only through its steps. | no |
+| `read` | Reads one text block with the knowledge of the reader before it, and adds a `reading`. `walk` runs it on each block. | model | `READ_TASK` and `fold()` in `reading_compiler.py` |
 | `read-whole` | Reads all the blocks in one call, as a reviewer reads a pull request, and adds the stumbles. | model | `confusion_pass.py` |
 | `select` | Adds `selected` to each block with a stumble that blocks the reader. It passes on each record. | no | `blocking()` in `wraiter.py` |
 | `propose` | Writes a new form of each block with `selected`, into `proposal`. | model | `REWRITE_TASK` in `wraiter.py` |
@@ -61,7 +62,7 @@ The stages pass records as JSON Lines: one JSON object on each line. A record is
 | `limit` | Adds `limited` to each proposal that changes a link, or that is longer than its block by more than `WRAITER_MAX_GROWTH`. It removes no field. | no | the link check in `wraiter.py` |
 | `reread` | Reads each proposal with the state of knowledge of its block, and adds a `verdict`. | model | `REREAD_TASK` in `reading_compiler.py` |
 | `report` | Writes a Markdown report of the records for a person. | no | the logs in `wraiter.py` and `reading_compiler.py` |
-| `apply` | Writes the source again with each accepted proposal: a proposal that has no `limited`, and whose `verdict` has no blocking stumble. | no | the end of `rewrite()` in `wraiter.py` |
+| `apply` | Writes the source again with the current text of each block: the last proposal that `limit` did not refuse, else the old text. | no | the end of `rewrite()` in `wraiter.py` |
 
 A component has a `run(records, **options)` function, which is a generator of records. It can also run alone as a command: `python3 -m components.parse page.html | python3 -m components.read`. The command reads JSON Lines on standard input and writes JSON Lines to standard output. Use it to examine one stage.
 
@@ -69,14 +70,14 @@ A component has a `run(records, **options)` function, which is a generator of re
 
 | Workflow | Its components | The command of today that it replaces |
 |---|---|---|
-| `read` | `parse`, `attach-code`, `attach-links`, `read`, `report` | `wraiter.py read` |
-| `rewrite` | `parse`, `attach-code`, `attach-links`, `read`, `select`, `rounds` (with `propose`, `limit` and `reread`), `apply`, `report` | `wraiter.py rewrite` |
+| `read` | `parse`, `attach-code`, `attach-links`, `walk` (with `read`), `report` | `wraiter.py read` |
+| `rewrite` | `parse`, `attach-code`, `attach-links`, `walk` (with `read`, `select`, and `rounds` with `propose`, `limit` and `reread`), `apply`, `report` | `wraiter.py rewrite` |
 | `pr-check` | `parse` (diff), `detect-coined`, `read`, `select`, `rounds` (with `answer` and `reread`), `report` | `reading_compiler.py` |
 | `confusion` | `parse` (diff), `read-whole`, `report` | `confusion_pass.py` |
 | `coined` | `parse` (diff), `detect-coined`, `report` | `coined_terms.py` |
 | `links` | `parse`, `attach-links`, `judge-links`, `report` | `link_targets.py --check` |
 
-The repeat of a writer and the reader is the component `rounds`, so the workflows have no loop. Each round replaces the `proposal`, `limited` and `verdict` of the round before it. `rounds` is the one component with no command form, because its options are other components.
+The repeat of a writer and the reader is the component `rounds`, and the order of the blocks is the component `walk`, so the workflows have no loop. Each round replaces the `proposal`, `limited` and `verdict` of the round before it. `walk` and `rounds` have no command form, because their options are other components. The components that `walk` runs give a function `one(record, state, doc, **options)` for one block, and the others give `run(records, **options)`.
 
 `propose` and `answer` are two writers, and a workflow uses one of them. Both write `proposal`. From `propose`, it is one new form of the block. From `answer`, it is a list with one entry for each stumble.
 
@@ -104,7 +105,7 @@ Workflows take options only for what to read and where to write, for example the
 | `WRAITER_READER_MODEL` | the model of `read`, `read-whole`, `reread` and `judge-links` | the default of `agents.py` |
 | `WRAITER_WRITER_MODEL` | the model of `propose` and `answer` | the default of `agents.py` |
 | `WRAITER_ROUNDS` | how many times `rewrite` writes one block, at most | `2` |
-| `WRAITER_MAX_GROWTH` | how much longer than its block a proposal can be, as a factor | `1.5` |
+| `WRAITER_MAX_GROWTH` | how much longer than its block a proposal can be, as a factor | no limit |
 | `WRAITER_EFFORT` | the effort of the model calls | `high` |
 | `WRAITER_CACHE` | the directory of the cache | no cache |
 | `TMPDIR` | the directory where each model call gets its empty working directory and its prompt file | none: the tools stop if it is not set |
