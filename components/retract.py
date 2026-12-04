@@ -2,7 +2,8 @@
 
 For a block with `sentences`, it adds `current`, the block with only the sentences that have
 a need in `serves`, and `retracted`, the ids of the others. A list item with no sentence left
-goes. A sentence with no `serves` field stays, because nothing judged it. It writes again
+goes. A sentence with no `serves` field stays, because nothing judged it. A kept sentence
+with `repaired` is written with that text. It writes again
 only paragraphs and lists: the text of a table or a definition is not the form that the
 source file has.
 """
@@ -18,11 +19,14 @@ def run(records):
         gone = [s for s in r.get("sentences", []) if "serves" in s and not s["serves"]]
         if r["kind"] not in ("paragraph", "list"):
             gone = []
+        if not gone:
+            r.pop("current", None)
+            r.pop("retracted", None)
         if gone:
             ids = {s["id"] for s in gone}
             parts = []
             for i, (mark, _) in enumerate(items(r)):
-                kept = [s["text"] for s in r["sentences"] if s["item"] == i and s["id"] not in ids]
+                kept = [s.get("repaired", s["text"]) for s in r["sentences"] if s["item"] == i and s["id"] not in ids]
                 if kept:
                     parts.append(mark + " ".join(kept))
             r["current"] = "\n".join(parts)

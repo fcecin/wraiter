@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><body><main>
+<h1>kvlite</h1>
+<p>A key-value store for C that keeps its data in one file.</p>
+<h2>The life of a write</h2>
+<p>Call <code>kv_put()</code> to set a key. It writes the change to the log file before it returns.</p>
+<p>At its heart, the store is a hash table in memory. Each change also goes to the log.</p>
+<h2>Write path</h2>
+<p>Call <code>kv_sync()</code> to flush the log to the disk.</p>
+<h2>Exit status</h2>
+<p>The tool exits with 0 on success, and with 1 when it cannot open the file.</p>
+<h2>Where your data lives</h2>
+<p>The data file is <code>kv.db</code> in the directory that you give to <code>kv_open()</code>. The log is <code>kv.log</code> in the same directory.</p>
+</main></body></html>

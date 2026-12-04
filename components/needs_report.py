@@ -26,7 +26,8 @@ def run(records, out, form_name, name):
             if s in cut:
                 f.write(f"- RETRACT {s['id']}: {s['text']} ({s.get('why', '')})\n")
             else:
-                f.write(f"- KEEP {s['id']} [{', '.join(s.get('serves', []))}]: {s['text']}\n")
+                fix = f" (repaired: {s['repaired']})" if "repaired" in s else ""
+                f.write(f"- KEEP {s['id']} [{', '.join(s.get('serves', []))}]: {s['text']}{fix}\n")
         f.write("\n## Gaps\n\n")
         for n in needs:
             if n.get("id") in gaps:

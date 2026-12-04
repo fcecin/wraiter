@@ -46,14 +46,15 @@ def workdir():
     return tempfile.mkdtemp(prefix="wraiter-", dir=tmp)
 
 
-def ask(system, prompt, role):
+def ask(system, prompt, role, agent=None):
     """One model call of `role` ("reader" or "writer"). Returns its JSON object.
 
-    The agent and the model come from WRAITER_AGENT and WRAITER_READER_MODEL or
-    WRAITER_WRITER_MODEL, and the effort from WRAITER_EFFORT. agents.run caps the effort,
+    The agent comes from WRAITER_ROLE_AGENT (for example WRAITER_PHRASING_AGENT), else
+    WRAITER_AGENT. The model comes from WRAITER_ROLE_MODEL (for example WRAITER_READER_MODEL),
+    and the effort from WRAITER_EFFORT. agents.run caps the effort,
     counts the calls, and keeps the cache (see DEVELOPING.md). A call that fails raises
     agents.AgentError.
     """
-    agent, model = agents.resolve(setting("WRAITER_AGENT", "auto"),
+    agent, model = agents.resolve(agent or setting(f"WRAITER_{role.upper()}_AGENT") or setting("WRAITER_AGENT", "auto"),
                                   setting(f"WRAITER_{role.upper()}_MODEL"))
     return ask_agent(system, prompt, model, setting("WRAITER_EFFORT", "high"), workdir(), agent)

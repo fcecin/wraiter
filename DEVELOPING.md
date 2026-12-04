@@ -71,6 +71,10 @@ The stages pass records as JSON Lines: one JSON object on each line. A record is
 | `orphans` | Judges again each sentence with no need whose fact is not in the facts (a status, a link to another page, an instruction), with the need test of the form. | model | in `components/` |
 | `restatements` | Finds each sentence that tells again, in any words, what an earlier sentence or a text that the reader read before already tells. The quote of the other place must be in that place, or the match is dropped. | model | in `components/` |
 | `unrestate` | Takes the need from each sentence that restates, unless the form allows repeats (a reference). | no | in `components/` |
+| `recheck-cuts` | Gives back each cut sentence that a kept sentence needs: a sentence that stays refers back to it, uses a term that it introduced, or is broken without it. | model | in `components/` |
+| `apply-html` | Removes the retracted sentences from the source of an HTML page, with their inline markup, and the elements left empty. | no | in `components/` |
+| `phrasing` | Finds each phrase that a person of the field would not write, and gives the words of the field. Its judge is a model of the other vendor. | model | in `components/` |
+| `rephrase-html` | Puts the words of `phrasing` in place of each phrase in the source of an HTML page. | no | in `components/` |
 | `retract` | Removes each sentence that serves no need, and writes its block again. | no | in `components/` |
 | `needs-report` | Writes the needs, the need of each sentence and the gaps for a person. | no | in `components/` |
 | `apply` | Writes the source again with the current text of each block: the last proposal that `limit` did not refuse, else the old text. | no | in `components/` |
@@ -86,7 +90,9 @@ A component has a `run(records, **options)` function, which is a generator of re
 | `pr-check` | `parse-change`, `detect-coined`, `walk` (with `read` and `select`), the rounds of `answer` and `reread`, `report` | planned; `reading_compiler.py` does this job today |
 | `confusion` | `parse-change`, `read-whole`, `report` | planned; `confusion_pass.py` does this job today |
 | `coined` | `parse-change`, `detect-coined`, `report` | planned; `coined_terms.py` does this job today |
-| `needs` | `parse`, `sentences`, `needs`, `map-needs`, `orphans`, `restatements`, `unrestate`, `retract`, `apply`, `needs-report` | in `workflows/`; `wraiter.py needs` runs it |
+| `needs` | `parse`, `sentences`, `needs`, `map-needs`, `orphans`, `restatements`, `unrestate`, `retract`, `recheck-cuts`, `retract`, `apply`, `needs-report` |
+| `needs-html` | the same as `needs`, with `apply-html` in place of `apply` | in `workflows/`; `wraiter.py needs` runs it on an HTML page |
+| `phrasing-html` | `parse`, `sentences`, `phrasing`, `rephrase-html`, `phrasing-report` | in `workflows/`; `wraiter.py phrasing` runs it | in `workflows/`; `wraiter.py needs` runs it |
 | `needs-check` | `parse`, `sentences`, `needs`, `map-needs`, `orphans`, `restatements`, `unrestate`, `needs-report` | in `workflows/`; `wraiter.py needs` runs it on an HTML page |
 | `links` | `parse`, `attach-links`, `judge-links`, `report` | planned; `link_targets.py --check` does this job today |
 

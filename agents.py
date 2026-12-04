@@ -21,7 +21,7 @@ import subprocess
 import tempfile
 import threading
 
-AGENTS = ("auto", "claude", "codex")
+AGENTS = ("auto", "claude", "codex", "other")
 
 # The two knobs, from the lowest to the highest.
 TIERS = ("low", "medium", "high", "max")
@@ -82,6 +82,8 @@ def resolve(agent, model):
     not list has no known tier, so it counts as the tier max: it runs only when
     WRAITER_MAX_MODEL is max, and else raises AgentError.
     """
+    if agent == "other":  # the other vendor than the one that runs the tool, for a judge with other habits
+        agent = "codex" if detect() == "claude" else "claude"
     agent = detect() if agent in (None, "auto") else agent
     models = DRIVERS[agent]["models"]
     model = model or os.environ.get("WRAITER_MODEL") or DEFAULT_TIER

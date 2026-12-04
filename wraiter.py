@@ -40,11 +40,16 @@ needs, from the --facts files and the headings of the text, and it does not see 
 sentences, so the draft does not steer it. A second call finds the need that each sentence
 serves. The sentences that serve no need are removed in the --out file. A report with the
 needs, the need of each sentence and the needs that no sentence serves (the gaps) goes to a
-file with the same name and `.needs.md` added. For an HTML page, `needs` writes only that
-report, and does not change the page. --reader-wants sets another goal than the
+file with the same name and `.needs.md` added. For an HTML page, the sentences are removed
+from the HTML source, with their inline markup. --report-only writes only the report. --reader-wants sets another goal than the
 goal of the form. Each --read-before text is a text that the reader read before this one:
 its facts are not needs, and a sentence that tells one of them again, in any words, is
 removed (a reference keeps it, because each item must be complete).
+
+`phrasing` finds each phrase of an HTML page that a person of the field would not write (a
+figure of speech for a plain thing, an abstract noun, a name made up for a step), and puts
+the words of the field in its place. Its judge is a model of the other vendor (Codex under
+Claude Code), because a model rates the wording of a model of its kind as natural.
 
 The calls start the same kind of agent as the one that runs the tool (`claude -p` under
 Claude Code, `codex exec` under Codex, see agents.py), with no settings and no saved session. Set TMPDIR to a directory that
@@ -61,6 +66,8 @@ import pipe  # noqa: E402
 from reading_compiler import DEFAULT_READER_KNOWS  # noqa: E402
 from workflows import needs as needs_workflow  # noqa: E402
 from workflows import needs_check as needs_check_workflow  # noqa: E402
+from workflows import needs_html as needs_html_workflow  # noqa: E402
+from workflows import phrasing_html as phrasing_html_workflow  # noqa: E402
 from workflows import read as read_workflow  # noqa: E402
 from workflows import rewrite as rewrite_workflow  # noqa: E402
 
@@ -101,12 +108,20 @@ def main():
     n.add_argument("--reader-wants", help="the goal of the reader, if not the goal of the form")
     n.add_argument("--read-before", action="append", default=[],
                    help="a text that the reader read before this one, for example the README: its facts are not needs, and a sentence that tells them again is removed")
+    n.add_argument("--report-only", action="store_true", help="write only the report, and not the new text")
     n.add_argument("--agent", choices=agents.AGENTS, default="auto",
                    help="claude or codex: the same kind as the agent that runs the tool (auto)")
     n.add_argument("--judge-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
     n.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
+    ph = sub.add_parser("phrasing", help="put the words of the field in place of the phrases that its people would not write")
+    ph.add_argument("--in", dest="input", required=True)
+    ph.add_argument("--out", required=True)
+    ph.add_argument("--form", required=True,
+                    choices=sorted(f[:-5] for f in os.listdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "forms"))))
+    ph.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
+    ph.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
     a = ap.parse_args()
-    settings = {"WRAITER_AGENT": a.agent, "WRAITER_READER_MODEL": getattr(a, "reader_model", None),
+    settings = {"WRAITER_AGENT": getattr(a, "agent", None), "WRAITER_READER_MODEL": getattr(a, "reader_model", None),
                 "WRAITER_JUDGE_MODEL": getattr(a, "judge_model", None),
                 "WRAITER_WRITER_MODEL": getattr(a, "writer_model", None), "WRAITER_EFFORT": a.effort,
                 "WRAITER_ROUNDS": str(a.rounds) if a.cmd == "rewrite" else None}
@@ -117,9 +132,14 @@ def main():
             print("rewrite takes Markdown. For an HTML page, use read.", file=sys.stderr)
             return 2
         records = rewrite_workflow.run(a.input, a.out, a.reader_knows, a.context, a.repo)
-    elif a.cmd == "needs" and a.input.endswith(".html"):
+    elif a.cmd == "needs" and a.input.endswith(".html") and a.report_only:
         records = needs_check_workflow.run(a.input, a.out + ".needs.md", a.form, a.reader_knows, a.facts,
                                            a.reader_wants, a.read_before)
+    elif a.cmd == "needs" and a.input.endswith(".html"):
+        records = needs_html_workflow.run(a.input, a.out, a.form, a.reader_knows, a.facts, a.reader_wants,
+                                          a.read_before)
+    elif a.cmd == "phrasing":
+        records = phrasing_html_workflow.run(a.input, a.out, a.form, a.reader_knows)
     elif a.cmd == "needs":
         records = needs_workflow.run(a.input, a.out, a.form, a.reader_knows, a.facts, a.reader_wants, a.read_before)
     else:
