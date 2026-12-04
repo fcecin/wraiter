@@ -1,36 +1,38 @@
 #!/usr/bin/env python3
-"""Rewrites a text until a reader with no context reads it with no stumble.
+"""Rewrites a text until a reader with no context can read it with no blocking stumble.
 
-    wraiter.py rewrite --in TEXT --out NEW_TEXT [--context FILE ...] [--reader-knows TEXT] [--rounds N]
-    wraiter.py read --in TEXT_OR_HTML --out STUMBLES.md [--reader-knows TEXT]
+    wraiter.py rewrite --in TEXT --out NEW_TEXT [--context FILE ...] [--repo REPO]
+                       [--reader-knows TEXT] [--rounds N]
+    wraiter.py read --in TEXT_OR_HTML --out STUMBLES.md [--repo REPO] [--reader-knows TEXT]
 
-Two language model calls do the work. The text is cut into blocks: the title, each
-paragraph and each list (in an HTML page, also each table and each <dt> with its <dd>).
-The reader reads the blocks in order and reports each stumble, a place where a person
-stops, with the question that the person would ask and the reader's guess. A stumble blocks when a person has to stop and
-guess, even if the guess is easy. A stumble that only slows the reader does not block.
-The writer gets the blocking stumbles of a block, and writes the block again.
+Two kinds of `claude -p` call do the work, the reader and the writer. The text is cut into
+blocks: the title, each paragraph and each list (in an HTML page, also each table, and each
+<dt> with its <dd>). The reader reads the blocks in order, never sees ahead, and keeps a
+mental model of what the text told it so far. It reports each stumble, a place where a
+person stops, with the question that the person would ask and the reader's guess.
+A stumble blocks when a person has to stop and guess, even if the guess is easy.
+A stumble that the same sentence answers at once only slows the reader.
 
-`read` runs only the reader, and writes each stumble with its question and guess. It takes Markdown or an HTML page (a file whose name ends with .html). The reader
-also sees the code blocks next to each block of text, as a person sees them on the page,
-but it does not report on them.
+The reader also sees what a person sees next to the text. It gets the code blocks just
+above and just below each block. With --repo, the path of a local clone that has the
+commits of the links, it also gets the lines that each code link of the block opens (a
+GitHub `blob/<commit>/<path>#L<n>` link, read with `git show` from the clone). A link
+whose text does not name what those lines show is a stumble that blocks.
 
-The reader reads the text one block at a time (the title, each paragraph, each list), in
-order, and never sees ahead. It keeps a mental model of what the text told it so far.
-In `rewrite`, when the reader stumbles on a block, the writer writes the block again, and
-the reader reads the new block from the same mental model. When the reader reads the
-block with no stumble that blocks it, or after N rewrites (--rounds N, 2 by default), it takes the block
-into its mental model and goes on to the next block. So a term that the text explains at
-its first use stops each later stumble on it.
+`read` runs only the reader, and writes each stumble with its question and guess. It takes
+Markdown or an HTML page (a file whose name ends with .html).
 
-The reader gets only the text. The writer also gets each --context file (for example a
-diff of the code change that the text describes, and the code itself), so that each new
-line stays true.
+`rewrite` takes Markdown. When the reader stumbles on a block, the writer writes the block
+again, and the reader reads the new block from the same mental model. After a block reads
+with no blocking stumble, or after --rounds rewrites (2 by default), the reader takes the
+block into its mental model and goes on. So a term that the text explains at its first use
+stops each later stumble on it. The writer also gets each --context file (for example the
+diff that the text describes), so that each new line stays true, and it keeps the target of
+each link byte for byte. The new text goes to the --out file, and a log of each change and its
+reason goes to a file with the same name and `.log.md` added.
 
-Headings, code blocks and HTML comments are copied as they are. Links keep their targets.
-The new text goes to --out, and a log of each change and its reason to --out.log.md.
-The reader and the writer are `claude -p` calls with no tools, no settings and no saved
-session. Set TMPDIR to a directory that you own: the tool writes its prompts there.
+The calls have no tools, no settings and no saved session. Set TMPDIR to a directory that
+you own: the tool writes its prompts there.
 """
 import argparse
 import copy
@@ -44,6 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from reading_compiler import (  # noqa: E402
     DEFAULT_READER_KNOWS, READ_TASK, READER_SYSTEM, ask, fold)
 from html_blocks import blocks_of_html  # noqa: E402
+from link_targets import pairs_of  # noqa: E402
 
 # The kinds of block that the reader reads. A code block is shown next to them.
 TEXT_KINDS = ("title", "paragraph", "list", "table", "definition")
@@ -65,10 +68,13 @@ REWRITE_TASK = """The facts that the text talks about (the reader does not have 
 ===== what the reader knows from the blocks before it (JSON) =====
 {state}
 
+===== the lines that the code links of the block open (the reader sees these too) =====
+{links}
+
 ===== the stumbles =====
 {stumbles}
 
-Write the block again, so that a reader with only that knowledge does not stumble. Name each thing exactly: say what it is, and where it comes from, at the place where the reader needs it. Use the words that the facts use. Do not make up a new term, and do not use a figure of speech. Keep every fact of the block, and say nothing that the facts do not support. Keep each link: the text in [brackets] may change, the target in (parentheses) must stay byte for byte. Keep the form of the block (a paragraph stays a paragraph, a list stays a list with the same number of items), and keep its length close to the old block.
+Write the block again, so that a reader with only that knowledge does not stumble. Name each thing exactly: say what it is, and where it comes from, at the place where the reader needs it. Use the words that the facts use. Do not make up a new term, and do not use a figure of speech. Keep every fact of the block, and say nothing that the facts do not support. Keep each link: the text in [brackets] may change, the target in (parentheses) must stay byte for byte. The text of a link must name what its lines show. Keep the form of the block (a paragraph stays a paragraph, a list stays a list with the same number of items), and keep its length close to the old block.
 
 Answer with one JSON object and nothing else:
 {{"block": "the new block", "changes": ["one line for each change, and the stumble that it fixes"]}}
@@ -151,6 +157,22 @@ def nearby_code(blocks, n):
     return "\n".join(parts) + "\n"
 
 
+def link_view(body, repo):
+    """The lines that each code link of `body` opens, as a person sees them after a click."""
+    if not repo:
+        return ""
+    pairs = pairs_of(body, repo)
+    if not pairs:
+        return ""
+    parts = ["The code links of this text open these lines, as a person sees them after a click. "
+             "If the text of a link does not name what its lines show, that is a stumble that "
+             "blocks, of kind \"link\"."]
+    for p in pairs:
+        lines = "\n".join("    " + l for l in p["line"].splitlines())
+        parts.append(f"[{p['text']}] opens {p['target']}:\n{lines}")
+    return "\n".join(parts) + "\n"
+
+
 def blocking(result):
     return [st for s in result.get("sentences", []) for st in s.get("stumbles", [])
             if st.get("severity", "blocks") != "slows"]
@@ -187,7 +209,7 @@ def rewrite(a):
         for rnd in range(a.rounds + 1):
             result = ask(reader, READ_TASK.format(state=json.dumps(before, indent=1), kind=f"a {kind}",
                                                   where=where, text=current,
-                                                  code=nearby_code(blocks, n)),
+                                                  code=nearby_code(blocks, n) + link_view(current, a.repo)),
                          a.reader_model, a.effort, workdir)
             stumbles = blocking(result)
             print(f"{where}: round {rnd}, {len(stumbles)} blocking stumbles", file=sys.stderr, flush=True)
@@ -196,6 +218,7 @@ def rewrite(a):
             text_now = "\n".join(b for _, b in blocks)
             answer = ask(writer, REWRITE_TASK.format(
                 context=context, text=text_now, block=current, state=json.dumps(before, indent=1),
+                links=link_view(current, a.repo) or "(none)",
                 stumbles=json.dumps(stumbles, indent=1)), a.writer_model, a.effort, workdir)
             new = answer.get("block", "").strip("\n")
             if not new or sorted(links(new)) != sorted(links(current)):
@@ -257,7 +280,8 @@ def read(a):
             continue
         where = f"{kind} {n} ({'section ' + heading if heading else 'top'})"
         result = ask(reader, READ_TASK.format(state=json.dumps(state, indent=1), kind=f"a {kind}",
-                                              where=where, text=body, code=nearby_code(blocks, n)),
+                                              where=where, text=body,
+                                              code=nearby_code(blocks, n) + link_view(body, a.repo)),
                      a.reader_model, a.effort, workdir)
         stumbles = [st for snt in result.get("sentences", []) for st in snt.get("stumbles", [])]
         print(f"{where}: {len(blocking(result))} blocking, {len(stumbles)} in all", file=sys.stderr, flush=True)
@@ -291,12 +315,14 @@ def main():
     r.add_argument("--writer-model", default="claude-opus-5-5")
     r.add_argument("--effort", default="high")
     r.add_argument("--rounds", type=int, default=2, help="the rewrites of one block, at most")
+    r.add_argument("--repo", help="a local clone that has the commits of the code links, so that the reader and the writer see the lines that each link opens")
     d = sub.add_parser("read", help="only the reader: list each stumble of a text or an HTML page")
     d.add_argument("--in", dest="input", required=True)
     d.add_argument("--out", required=True)
     d.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
     d.add_argument("--reader-model", default="claude-sonnet-5-5")
     d.add_argument("--effort", default="high")
+    d.add_argument("--repo", help="a local clone that has the commits of the code links, so that the reader sees the lines that each link opens")
     a = ap.parse_args()
     return rewrite(a) if a.cmd == "rewrite" else read(a)
 

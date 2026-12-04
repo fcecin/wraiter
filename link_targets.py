@@ -40,6 +40,34 @@ LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 BLOB = re.compile(r"(?:\.\./|https://github\.com/[^/]+/[^/]+/)blob/([0-9a-f]{7,40})/([^#)]+)#L(\d+)(?:-L(\d+))?")
 
 
+def pairs_of(body, repo, context=0):
+    """Each code link of `body`, with the lines that it opens.
+
+    Returns a list of dicts. `n` is the place of the link among all links of `body`, `text`
+    is its link text, `target` is `path:line`, and `line` holds the lines that it opens: one
+    line, or more for a range (`#L<n>-L<m>`) or with `context` lines after it.
+    """
+    pairs = []
+    n = 0
+    for m in LINK.finditer(body):
+        label, target = m.group(1), m.group(2)
+        b = BLOB.search(target)
+        n += 1
+        if not b:
+            continue
+        commit, path, first, last = b.group(1), b.group(2), int(b.group(3)), b.group(4)
+        last = int(last) if last else first + context
+        try:
+            src = subprocess.run(["git", "-C", repo, "show", f"{commit}:{path}"], check=True,
+                                 capture_output=True, text=True).stdout.splitlines()
+            lines = src[first - 1:last]
+        except subprocess.CalledProcessError:
+            lines = ["(the commit or the path is not in the clone)"]
+        pairs.append({"n": n, "text": label, "target": f"{path}:{first}",
+                      "line": "\n".join(l.rstrip() for l in lines)})
+    return pairs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--repo", required=True)

@@ -77,7 +77,7 @@ Do not report style, grammar, length, tone or formatting. Do not report a code i
 Then update your knowledge: each term that you learned ("told" if the text said what it is, "guessed" if you guessed), the facts that you now accept, and the questions of your knowledge that this part answered.
 
 Answer with one JSON object and nothing else:
-{{"sentences": [{{"text": "...", "said": "...", "stumbles": [{{"phrase": "...", "kind": "term|two-readings|referent|unsupported|contradiction", "severity": "blocks|slows", "question": "...", "guess": "..."}}]}}],
+{{"sentences": [{{"text": "...", "said": "...", "stumbles": [{{"phrase": "...", "kind": "term|two-readings|referent|unsupported|contradiction|link", "severity": "blocks|slows", "question": "...", "guess": "..."}}]}}],
  "learned": [{{"term": "...", "meaning": "...", "source": "told|guessed"}}],
  "facts": ["..."],
  "answered": ["..."]}}
