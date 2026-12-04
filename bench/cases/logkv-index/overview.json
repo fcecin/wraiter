@@ -1,0 +1,3 @@
+{"retract": ["This is the design of", "no index and no compaction"],
+ "keep": ["A C++20 compiler"],
+ "gaps": []}

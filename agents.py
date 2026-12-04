@@ -122,12 +122,17 @@ def run(agent, system, prompt, model, effort, workdir):
     function, so the settings here hold for all of them: WRAITER_MAX_EFFORT caps the level,
     WRAITER_MAX_CALLS caps the calls of one process, and with WRAITER_CACHE each answer is
     kept in that directory and given again for the same call. A call that fails is not kept.
+    WRAITER_SAMPLE is part of the key of the cache, so that each sample of a bench is a new
+    answer of the model, and a run of the bench again gives the same samples.
     """
     effort = effort_of(agent, effort)
     cache = os.environ.get("WRAITER_CACHE")
     path = None
     if cache:
-        key = hashlib.sha256(json.dumps([agent, model, effort, system, prompt]).encode()).hexdigest()
+        parts = [agent, model, effort, system, prompt]
+        if os.environ.get("WRAITER_SAMPLE"):
+            parts.append(os.environ["WRAITER_SAMPLE"])  # one answer for each sample of a bench
+        key = hashlib.sha256(json.dumps(parts).encode()).hexdigest()
         path = os.path.join(cache, key + ".txt")
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:

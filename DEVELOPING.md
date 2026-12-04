@@ -144,7 +144,20 @@ The bench shows if a change makes the tools better or worse. Run it after each c
 - The workflows `coined` and `links` have no reader. The bench compares their findings with a list of expected findings (`findings.jsonl`) in the fixture.
 - `bench/check_workflows.py` parses each file of `workflows/`, and fails when a file has a statement other than imports, one `def` and one `return pipeline(...)`.
 
-The principle of the reader is this: a stumble is a place where the knowledge of the reader so far does not give a sentence what it needs. The fixtures sample that principle, so that a change that breaks it shows in the numbers. A fixture holds one kind of defect, in a short text that was made up for it. It does not hold the text of a project that wraiter read. When a read of a real text shows a new kind of defect that the reader misses, or a new kind of false stumble, write a new short text with that kind of defect, and add it as a fixture.
+The principle of the reader is this: a stumble is a place where the knowledge of the reader so far does not give a sentence what it needs. The fixtures sample that principle, so that a change that breaks it shows in the numbers. A fixture holds one kind of defect, in a short text that was made up for it. When a read of a real text shows a new kind of defect that the reader misses, or a new kind of false stumble, write a new short text with that kind of defect, and add it as a fixture.
+
+### Specifics go into the tests, never into the skill
+
+The prompts, the forms and the components name no project and give no example from one (see "Rules that the owner set"). The tests are the place for real texts. A failure of wraiter on a real text is the best evidence of a defect, and the model never sees a test. So the bench has two kinds of test:
+
+- **Made-up fixtures** (`bench/fixtures/`, `bench/needs-fixtures/`): one kind of defect in a short text made up for it. They measure the principle, and they show when a rule fits only one case.
+- **Real cases** (`bench/cases/`): a frozen copy of a real text, of its facts and of the texts that its reader read before. `SOURCE.md` gives where each file comes from, at which commit, and what a person confirmed. Only a public text goes into a case. An expectation of a case is only what a person confirmed or what the code shows, not the opinion of a model. `bench/needs.py cases` runs them.
+
+When a person shows a real defect that wraiter misses, add the real case, and a made-up fixture of the same kind. Then fix the rule at the level of its principle. The case shows that the fix catches the real defect. The fixture shows that the fix is general.
+
+### The score is a rate
+
+A model gives another answer on each run, so one run is one sample, and a pass or a fail of one run shows little. A bench runs each fixture N times (`--runs`, 3 by default). `WRAITER_SAMPLE` is part of the key of the cache, so each run is a new answer, and a bench again with no change of a prompt makes no model call. Each expectation passes in a part of the runs. The score of the bench is the part of all the checks (each expectation in each run) that passed. The bench passes when the score is at the target (`--target`, 0.9 by default) or more, and it lists each expectation that did not pass in each run, with its rate. Compare two forms of a workflow by their scores, from the same number of runs.
 
 A fixture holds exactly one defect, of its kind, and no other. Each other sentence of it must give a careful reader all that the sentence needs, and the text of a fixture with no defect must answer each question that a careful reader can ask of it. When the reader stumbles on a fixture where it must not, examine the fixture first: often the text has a second defect that the writer of the fixture did not see. Then examine the reader.
 

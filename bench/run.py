@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""bench/run.py WORKFLOW: run a workflow with a reader on each fixture, and score it.
+"""bench/run.py WORKFLOW [--runs N] [--target P]: run a workflow with a reader on each fixture, and score it.
 
 A fixture is a directory in bench/fixtures/ with:
 - `source.md` or `source.html`: a short text, made up for one kind of defect;
@@ -12,9 +12,11 @@ stumble in a block whose text has WORDS (with no difference between capital and 
 letters), when the phrase or the question of the stumble has one of the words of "any". An
 empty "any" matches each blocking stumble of the block, and an empty "block" each block.
 
-The script prints, for each fixture and in total, how many of the stumbles of `must.jsonl`
-the reader found (the recall), and how many lines of `must-not.jsonl` it matched (the false
-stumbles). Set TMPDIR to a directory that you own. The bench keeps the answers of the model in
+The script runs each fixture N times (3 by default), one sample of the model each, and
+prints for each run how many of the stumbles of `must.jsonl` the reader found (the recall),
+and how many lines of `must-not.jsonl` it matched (the false stumbles). Then it gives the
+score, the part of all the checks that passed, against a target (0.9 by default, see
+bench/score.py), and it exits with 1 under the target. Set TMPDIR to a directory that you own. The bench keeps the answers of the model in
 WRAITER_CACHE, or in TMPDIR/wraiter-bench-cache, so a run where no prompt changed costs no
 model call. It runs the model tier low and the effort level high (WRAITER_MODEL and WRAITER_EFFORT set others).
 """
@@ -25,6 +27,9 @@ import re
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from score import Score, options  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
@@ -79,8 +84,9 @@ def entries(path):
 
 
 def main():
-    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
-        print(f"usage: bench/run.py {{{'|'.join(COMMANDS)}}}", file=sys.stderr)
+    words, runs, target = options(sys.argv[1:], tuple(COMMANDS))
+    if len(words) != 1:
+        print(f"usage: bench/run.py {{{'|'.join(COMMANDS)}}} [--runs N] [--target P]", file=sys.stderr)
         return 2
     if not os.environ.get("TMPDIR"):
         print("set TMPDIR to a directory that you own", file=sys.stderr)
@@ -93,25 +99,30 @@ def main():
     # A cache by default: a fixture whose prompt did not change costs no model call.
     os.environ.setdefault("WRAITER_CACHE", os.path.join(os.environ["TMPDIR"], "wraiter-bench-cache"))
     work = pathlib.Path(tempfile.mkdtemp(prefix="bench-", dir=os.environ["TMPDIR"]))
-    total_found = total_must = total_false = 0
-    for fx in sorted(p for p in FIXTURES.iterdir() if p.is_dir()):
-        if (fx / "kind").read_text().strip() != "text":
-            continue
-        src = next(fx.glob("source.*"))
-        out = work / f"{fx.name}.md"
-        done = subprocess.run(COMMANDS[sys.argv[1]](src, out), capture_output=True, text=True)
-        if done.returncode != 0:
-            print(f"{fx.name}: the command failed: {done.stderr.strip()[-300:]}", file=sys.stderr)
-            return 1
-        blocks = parse_report(out.read_text(encoding="utf-8")) if out.exists() else []
-        must, must_not = entries(fx / "must.jsonl"), entries(fx / "must-not.jsonl")
-        found = sum(matches(e, blocks) for e in must)
-        false = sum(matches(e, blocks) for e in must_not)
-        total_found, total_must, total_false = total_found + found, total_must + len(must), total_false + false
-        print(f"{fx.name:22} found {found}/{len(must)}   false stumbles {false}/{len(must_not)}")
-    print(f"{'total':22} found {total_found}/{total_must}   false stumbles {total_false}")
+    score = Score()
+    for run in range(1, runs + 1):
+        env = {**os.environ, "WRAITER_SAMPLE": str(run)}
+        for fx in sorted(p for p in FIXTURES.iterdir() if p.is_dir()):
+            if (fx / "kind").read_text().strip() != "text":
+                continue
+            src = next(fx.glob("source.*"))
+            out = work / f"{fx.name}.{run}.md"
+            done = subprocess.run(COMMANDS[words[0]](src, out), capture_output=True, text=True, env=env)
+            if done.returncode != 0:
+                print(f"{fx.name}: the command failed: {done.stderr.strip()[-300:]}", file=sys.stderr)
+                return 1
+            blocks = parse_report(out.read_text(encoding="utf-8")) if out.exists() else []
+            must, must_not = entries(fx / "must.jsonl"), entries(fx / "must-not.jsonl")
+            for e in must:
+                score.add(fx.name, f"find {e}", matches(e, blocks))
+            for e in must_not:
+                score.add(fx.name, f"no stumble {e}", not matches(e, blocks))
+            found = sum(matches(e, blocks) for e in must)
+            false = sum(matches(e, blocks) for e in must_not)
+            print(f"run {run}  {fx.name:22} found {found}/{len(must)}   false stumbles {false}/{len(must_not)}")
+    ok = score.report(target)
     print(f"reports: {work}")
-    return 0
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
