@@ -134,6 +134,8 @@ def main():
     rp.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
     rp.add_argument("--reader-knows", default="the language and the domain of the project, and the use of a library")
     rp.add_argument("--report-only", action="store_true", help="write only the reports, and change no text")
+    rp.add_argument("--samples", type=int, default=1,
+                    help="how many times to list the needs of each page; more samples cut fewer needed sentences, at the cost of more calls")
     rp.add_argument("--readme", action="store_true", help="edit the README too (by default it is only the text that the reader reads first)")
     rp.add_argument("--reports", help="the directory of the reports (default: TMPDIR/wraiter-repo-NAME)")
     a = ap.parse_args()
@@ -156,6 +158,7 @@ def main():
                                           a.read_before)
     elif a.cmd == "repo":
         os.environ["WRAITER_MODEL"] = a.tier
+        os.environ["WRAITER_NEEDS_SAMPLES"] = str(a.samples)
         reports = a.reports or os.path.join(os.environ["TMPDIR"], "wraiter-repo-" + os.path.basename(os.path.abspath(a.path)))
         records = repo_workflow.run(a.path, reports, a.reader_knows, a.report_only, a.readme)
     elif a.cmd == "phrasing":

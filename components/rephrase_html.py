@@ -1,7 +1,8 @@
 """rephrase_html: puts the words of `phrasing` in place of each phrase in the source of an HTML page.
 
 It replaces a phrase only where it is once in the text of the page and has no markup inside
-it, so that each replacement is exact. It writes the page to `out`, and adds `not_rephrased`,
+it, so that each replacement is exact. The new words go in as HTML: their marks of code
+become <code>, and <, > and & are escaped. It writes the page to `out`, and adds `not_rephrased`,
 the phrases that it did not replace, to each record.
 """
 import re
@@ -9,7 +10,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from components.apply_html import text_map  # noqa: E402
+from components.apply_html import text_map, to_html  # noqa: E402
 
 
 def replace(src, phrase, plain):
@@ -24,7 +25,7 @@ def replace(src, phrase, plain):
     first = src[start:end]
     if first[:1].isupper() and plain[:1].islower():
         plain = plain[0].upper() + plain[1:]
-    return src[:start] + plain + src[end:]
+    return src[:start] + to_html(plain) + src[end:]
 
 
 def run(records, source, out):

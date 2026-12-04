@@ -2,7 +2,7 @@
 
 For each page: the needs workflow (needs_html for an HTML page), then, for an HTML page, the
 phrasing workflow. The reports of each page go to the option `reports`. It adds `reports`
-(their paths) and `edited` to each plan record. With `report_only`, the texts do not change.
+(their paths) and `changed` (if the text is not the same as before) to each plan record. With `report_only`, the texts do not change.
 """
 import shutil
 import os
@@ -18,6 +18,8 @@ def run(records, knows, reports, report_only=False):
         name = r["id"].replace("/", "-")
         base = os.path.join(reports, name)
         path, html = r["path"], r["path"].endswith(".html")
+        with open(path, encoding="utf-8") as f:
+            old = f.read()
         if report_only:
             flow = needs_check.run(path, base + ".needs.md", r["form"], knows, r["facts"], None, r["read_before"])
         elif html:
@@ -34,6 +36,7 @@ def run(records, knows, reports, report_only=False):
             shutil.copy(base + ".html", path)
         elif not report_only:
             shutil.copy(base + ".cut.md", path)
-        r["edited"] = not report_only
+        with open(path, encoding="utf-8") as f:
+            r["changed"] = f.read() != old
         print(f"edit_pages: {r['id']} done", file=sys.stderr, flush=True)
         yield r

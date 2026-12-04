@@ -4,14 +4,16 @@ A model gets the form of the text (a file of forms/), the goal and the knowledge
 reader, the facts of the subject (the option `facts`: files such as a spec, the code or the
 diff), and the headings of the text, which give its scope. It does not get the sentences of
 the draft, so the choices of the draft do not steer it. It adds `needs`, the same list, to
-each record: [{"id", "need", "why"}].
+each record: [{"id", "need", "why"}]. With WRAITER_NEEDS_SAMPLES=N, it asks N times and
+keeps each need of each answer, so that a need that one answer misses does not cost a
+sentence that serves it.
 """
 import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipe import ask  # noqa: E402
+from pipe import ask, setting  # noqa: E402
 
 FORMS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "forms")
 
@@ -67,8 +69,11 @@ def run(records, form_name, knows, facts, goal=None, read_before=()):
         from components.restatements import text_of
         task = task.replace("\n\nList the needs of this reader", READ_BEFORE.format(texts="\n\n".join(
             f"----- {os.path.basename(p)} -----\n{text_of(p)}" for p in read_before)) + "\n\nList the needs of this reader", 1)
-    answer = ask(SYSTEM, task, "judge")
-    needs = answer.get("needs", [])
+    needs = []
+    for n in range(int(setting("WRAITER_NEEDS_SAMPLES", "1"))):  # more samples: fewer needs missed
+        sample = task if n == 0 else task + f"\n\n(sample {n + 1})"
+        for x in ask(SYSTEM, sample, "judge").get("needs", []):
+            needs.append({**x, "id": f"N{len(needs) + 1}"})
     print(f"needs: {len(needs)} for the form {form_name}", file=sys.stderr, flush=True)
     for r in records:
         r["needs"] = needs

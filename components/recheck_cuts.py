@@ -24,7 +24,7 @@ TASK = """Each block below lost some sentences. A reader reads only the new bloc
 
 {blocks}
 
-Find each break in the new blocks, and in the text just before and just after each block: a sentence that stays refers back to a removed sentence (by "it", "this", "they", "these", "so", "the same", or another word that points back), uses a term or a name that only a removed sentence introduced, or becomes false, unclear or out of place without it. A heading, or a sentence that leads into the block after it ("these rules:"), that is left with nothing to lead into is a break too: restore the removed sentences that it led into. A removed sentence that is only true or useful is not a break.
+Find each break in the new blocks, and in the text just before and just after each block: a sentence that stays refers back to a removed sentence (by "it", "this", "they", "these", "so", "the same", or another word that points back), uses a term or a name that only a removed sentence introduced, or becomes false, unclear or out of place without it. A heading, or a sentence that leads into the block after it ("these rules:"), that is left with nothing to lead into is a break too: restore the removed sentences that it led into. A list that the reader takes as complete (the requirements, the steps, the options, the cases) is broken when one of its items is removed, because the list then tells the reader something false: restore the item. A removed sentence that is only true or useful is not a break.
 
 Fix each break in one of two ways:
 - "repair": give the new text of the sentence that stays, changed by a few words so that it stands alone: a word that points back goes, or becomes the noun that it stands for. The repair adds no fact, and keeps each mark of code.

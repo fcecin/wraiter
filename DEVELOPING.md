@@ -161,6 +161,7 @@ Workflows take options only for what to read and where to write, for example the
 | `WRAITER_EFFORT` | the effort level of the model calls: `low`, `medium`, `high`, `xhigh` or `max` | `high` |
 | `WRAITER_MAX_EFFORT` | the highest effort level that a call can use. A value that is not a level stops the call. | `high` |
 | `WRAITER_MAX_CALLS` | the most model calls that one process can make. Past it, the call fails, and the tool stops. | no limit |
+| `WRAITER_NEEDS_SAMPLES` | how many times `needs` lists the needs of a text; the lists are merged, so a need that one list misses does not cost the sentence that serves it | `1` |
 | `WRAITER_CACHE` | the directory of the cache. The answer to the same call (agent, model, effort, prompts) comes from it, with no model call. | no cache; `bench/run.py` uses `TMPDIR/wraiter-bench-cache` |
 | `TMPDIR` | the directory where each model call gets its empty working directory and its prompt file | none: the tools stop if it is not set |
 
