@@ -6,8 +6,9 @@ with its inline markup (<code>, <a>, <strong>, <em>, <span>) when that markup is
 sentence. Then it removes each element that is left empty (<p>, <li>, <ul>, <ol>, a note
 <div>). A sentence that it cannot find once, or whose removal leaves an inline element open,
 stays, and the list `not_applied` on each record names it. It writes the `repaired` text of
-a kept sentence in place of its old text when the sentence has no markup; else the block
-keeps its cut sentences, so that no kept sentence is left broken. It writes the page to `out`.
+a kept sentence in place of its old text, with its marks of code and its links as HTML,
+when the old sentence has no other markup; else the block keeps its cut sentences, so that
+no kept sentence is left broken. It writes the page to `out`.
 """
 import html
 import os
@@ -73,15 +74,15 @@ def balanced(fragment):
     return not stack
 
 
-def remove(src, sentence):
-    """`src` with `sentence` removed, or None when it is not found once or cannot be removed cleanly."""
+def locate(src, sentence):
+    """The span of `sentence` in `src`, with the inline markup around it that it fills, or None."""
     text, spans = text_map(src)
     want = plain(sentence)
     found = [m.start() for m in re.finditer(re.escape(want), text)]
     if len(found) != 1:
         return None
     start, end = spans[found[0]][0], spans[found[0] + len(want) - 1][1]
-    while True:  # take in the inline tags around the sentence that the removal would leave open or empty
+    while True:  # take in the inline tags around the sentence that the change would leave open or empty
         before = re.search(r"<(" + "|".join(INLINE) + r")\b[^>]*>$", src[:start])
         after = re.match(r"</(" + "|".join(INLINE) + r")>", src[end:])
         if before and after and before.group(1) == after.group(1) and balanced(src[start:end]):
@@ -94,13 +95,38 @@ def remove(src, sentence):
             start, end = before.start(), end + after.end()
         else:
             break
-    if not balanced(src[start:end]):
+    return (start, end) if balanced(src[start:end]) else None
+
+
+def remove(src, sentence):
+    """`src` with `sentence` removed, or None when it is not found once or cannot be removed cleanly."""
+    span = locate(src, sentence)
+    if span is None:
         return None
+    start, end = span
     if end < len(src) and src[end] == " ":
         end += 1
     elif start > 0 and src[start - 1] == " ":
         start -= 1
     return src[:start] + src[end:]
+
+
+def to_html(text):
+    """A sentence with Markdown marks (`code`, [text](link)) as HTML."""
+    out = html.escape(text, quote=False)
+    out = re.sub(r"`([^`]*)`", r"<code>\1</code>", out)
+    return re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r'<a href="\2">\1</a>', out)
+
+
+def rewrite(src, sentence, new):
+    """`src` with `sentence` written as `new`, or None. The old sentence may have only <code> and <a> markup."""
+    span = locate(src, sentence)
+    if span is None:
+        return None
+    start, end = span
+    if re.search(r"<(?!/?(code|a)\b)", src[start:end]):
+        return None
+    return src[:start] + to_html(new) + src[end:]
 
 
 def clean(src):
@@ -122,9 +148,8 @@ def run(records, source, out):
     for r in records:  # first the repairs: a block whose repair fails keeps its cut sentences
         for s in r.get("sentences", []):
             if "repaired" in s:
-                from components.rephrase_html import replace
-                new = replace(src, plain(s["text"]), s["repaired"].replace("`", ""))
-                if new is None or "`" in s["repaired"]:
+                new = rewrite(src, s["text"], s["repaired"])
+                if new is None:
                     missed.extend(r.get("retracted", []))
                     r["retracted"] = []
                 else:

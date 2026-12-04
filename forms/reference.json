@@ -6,5 +6,6 @@
  "teaching": "it does not teach and does not tell a story: it gives one item at a time",
  "needed": "each behavior of the item that a user can see, and that can change what the user writes or what the user gets",
  "leave_out": "how the item works inside when a user cannot see it, the history of the item, lessons, and opinions",
- "repeats": "allowed"
+ "repeats": "allowed",
+ "source": "Diátaxis (reference)"
 }

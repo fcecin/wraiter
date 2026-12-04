@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from components.read import blocking, link_view  # noqa: E402
+from premise import PREMISE  # noqa: E402
 from pipe import ask  # noqa: E402
 from reading_compiler import DEFAULT_READER_KNOWS  # noqa: E402
 
@@ -48,7 +49,7 @@ def one(r, state, doc, knows=DEFAULT_READER_KNOWS, context=()):
     facts = "\n\n".join(f"===== {os.path.basename(p)} =====\n{open(p, encoding='utf-8').read()}"
                          for p in context) or "(none)"
     stumbles = blocking(r["reading"]["result"])
-    answer = ask(WRITER_SYSTEM.format(knows=knows), REWRITE_TASK.format(
+    answer = ask(PREMISE + WRITER_SYSTEM.format(knows=knows), REWRITE_TASK.format(
         context=facts, text="\n".join(x.get("current", x["text"]) for x in doc),
         block=r.get("current", r["text"]), state=json.dumps(r["reading"]["state_before"], indent=1),
         links=link_view(r) or "(none)", stumbles=json.dumps(stumbles, indent=1)), "writer")

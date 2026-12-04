@@ -7,6 +7,9 @@
 <p>At its heart, the store is a hash table in memory. Each change also goes to the log.</p>
 <h2>Write path</h2>
 <p>Call <code>kv_sync()</code> to flush the log to the disk.</p>
+<h2>What you need</h2>
+<p>A C compiler and <code>make</code>. The makefile of kvlite builds the library for you.</p>
+<p>Reads are as fast as the hash table, because the data is in memory.</p>
 <h2>Exit status</h2>
 <p>The tool exits with 0 on success, and with 1 when it cannot open the file.</p>
 <h2>Where your data lives</h2>

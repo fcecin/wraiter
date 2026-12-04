@@ -1,2 +1,1 @@
-{"flag": ["The life of a write", "At its heart", "Where your data lives"],
- "keep": ["Write path", "Exit status", "Call kv_sync() to flush", "A key-value store for C", "writes the change to the log file"]}
+{"flag": ["The life of a write", "At its heart", "Where your data lives"], "keep": ["Write path", "Exit status", "Call kv_sync() to flush", "A key-value store for C", "writes the change to the log file", "What you need", "builds the library for you", "as fast as the hash table"]}

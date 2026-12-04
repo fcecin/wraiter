@@ -4,6 +4,8 @@
  "goal": "do the steps of the tutorial, and get one working result",
  "detail": "only what the one path of the tutorial needs",
  "teaching": "it teaches: each step says what to do, and what the reader sees after it",
- "needed": "the actions of the one path in their order, and what the reader must see or check to know that a step worked",
- "leave_out": "options and other paths, limits and failures that the path does not meet, how the subject works inside, and the reasons for its design"
+ "needed": "the actions of the one path in their order, what the reader must see or check to know that a step worked, each mistake on the path that breaks the result and how to avoid it, and where to go next",
+ "leave_out": "options and other paths, limits and failures that the path does not meet, how the subject works inside, and the reasons for its design",
+ "repeats": "allowed",
+ "source": "Diátaxis (tutorials); J. M. Carroll, The Nurnberg Funnel (1990): minimal instruction anchors in the task, and supports the recognition of errors and the recovery from them"
 }

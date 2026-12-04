@@ -14,9 +14,10 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from premise import PREMISE  # noqa: E402
 from pipe import ask  # noqa: E402
 
-SYSTEM = ("You check that the removal of sentences from a text did not break the sentences that stay. "
+SYSTEM = (PREMISE + "You check that the removal of sentences from a text did not break the sentences that stay. "
           "You have no tools.")
 
 TASK = """Each block below lost some sentences. A reader reads only the new block, and never sees the old one.

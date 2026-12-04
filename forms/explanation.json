@@ -5,5 +5,6 @@
  "detail": "the ideas, the trade-offs and the reasons",
  "teaching": "it explains: it connects each idea to its reason",
  "needed": "the ideas of the design, the problem that each one solves, and what each one costs",
- "leave_out": "steps, the full list of options, and the exact form of each call"
+ "leave_out": "steps, the full list of options, and the exact form of each call",
+ "source": "Diátaxis (explanation)"
 }

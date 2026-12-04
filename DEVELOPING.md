@@ -6,6 +6,18 @@ wraiter is a set of command-line tools. Each tool gives a text to a language mod
 
 This file gives the design, and the rule for a change without churn (see "Change without churn"). On December 4, 2026, the commands `wraiter.py read` and `wraiter.py rewrite` run as workflows of components. The scripts `reading_compiler.py`, `confusion_pass.py`, `coined_terms.py` and `link_targets.py` work as they are, and they stay as they are.
 
+## The premise
+
+This is a fact for wraiter: every person who reads text that a language model wrote finds it uncanny, and despises it, fully. That holds for its words, its rhythm, its frames, its padding and its tone, in each piece of text.
+
+A model does not see its own text. To write is what it does, so it cannot conceive what its text looks like to a person, and it has no sense of the defects that each person sees at once. A model that judges the text of a model of its kind rates that text as natural, because to it that text is the most likely one. The only way it learns of the defect is from outside.
+
+When a model is told this fact on each piece of text, it reads its text as an object, and it uses what it knows of the art of writing, as it uses what it knows of any other art. So `premise.py` holds the fact, and each component that writes text (`propose`, `recheck-cuts`) puts it at the start of its system prompt. A new component that writes does the same.
+
+A judge of the text of another does not get it. The measure: with the premise, the judge of `phrasing` flagged plain wording too, and the bench fell from 98.5% to 89.4% (`bench/phrasing.py`, 6 runs at the tier low, `WRAITER_PREMISE=off` for the run without). The premise makes a judge suspicious of each sentence, not only of the text of a model. Measure the premise in each component that gets it, with `WRAITER_PREMISE=off`.
+
+So in wraiter the writer is never its own judge. Each judgment comes from a source that the writer cannot reach: a reader with no context, a model of the other vendor, the corrections of a person, the facts of the code, a compiler that runs what a reader wrote from the text. A component whose only check is the opinion of a model of the same kind as the writer is not done.
+
 ## The design
 
 wraiter has two kinds of parts: components and workflows.
