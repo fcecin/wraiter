@@ -54,7 +54,8 @@ The full loop:
 
     TMPDIR=$PWD/tmp python3 reading_compiler.py --repo REPO --base main --head my-branch \
         --text pr-body.md --text commit-msg.txt --out reading \
-        --reader-knows "Nim, libp2p and the design of a messaging node"
+        --reader-knows "Nim, libp2p and the design of a messaging node" \
+        --style "Code comments: one sentence on each line, at most 88 columns."
 
 Put the PR title on the first line of the PR text file. `--reader-knows` says what the reader knows before it reads. A reader who knows the field stumbles on a made-up word, but not on each term of the field. `TMPDIR` must be a directory that you own, because the tools write their prompts there.
 

@@ -87,8 +87,8 @@ ANSWER_TASK = """A reader with no context read your change in order, and stumble
 
 For each stumble, give one result:
 - "answered-before": a line BEFORE the stumble already answers the question. Quote that line exactly.
-- "rewrite": give the full new text of the line (the whole sentence, the whole comment block with its comment marks, the whole test name, or the whole bullet), so that a reader with the same knowledge does not stumble. Name the thing exactly: what it is and where it comes from. Use the words of the code and of its base branch. Do not make up a new term. Keep the length close to the old text.
-
+- "rewrite": give the full new text of the line (the whole sentence, the whole comment block with its comment marks and its indentation, the whole test name, or the whole bullet), so that a reader with the same knowledge does not stumble. Name the thing exactly: what it is and where it comes from. Use the words of the code and of its base branch. Do not make up a new term. Keep the length close to the old text.
+{style}
 ===== the text =====
 {texts}
 
@@ -245,6 +245,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--batch", type=int, default=15, help="the stumbles in each call of the writer")
+    ap.add_argument("--style", default="", help="the style rules of the project, for the writer")
     ap.add_argument("--resume", action="store_true",
                     help="take the read phase from PREFIX.read.json when it exists")
     ap.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS,
@@ -306,7 +307,8 @@ def main():
                                   for i in batch], indent=1)
             print(f"round {rnd}: the writer answers {len(batch)} stumbles", file=sys.stderr, flush=True)
             return ask(WRITER_SYSTEM.format(knows=a.reader_knows),
-                       ANSWER_TASK.format(texts=texts, diff=diff, stumbles=listing),
+                       ANSWER_TASK.format(texts=texts, diff=diff, stumbles=listing,
+                                          style=f"\nThe style rules of the project: {a.style}\n" if a.style else ""),
                        a.writer_model, a.effort, workdir).get("answers", [])
 
         answer_of = {}
