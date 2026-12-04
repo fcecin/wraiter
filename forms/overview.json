@@ -1,0 +1,9 @@
+{
+ "name": "overview",
+ "reader": "a person who meets the subject for the first time, and decides if it fits a problem",
+ "goal": "decide if the subject fits the problem, and know where to go next",
+ "detail": "what the subject is and does, what it does not do, what its use costs, and where each kind of reader goes next",
+ "teaching": "it does not teach the use: it orients",
+ "needed": "what the subject is, the problems that it solves and does not solve, what its use costs or asks of the user, and the next page for each kind of reader",
+ "leave_out": "the steps of the use, the full list of options and calls, and how the subject works inside"
+}

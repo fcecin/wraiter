@@ -40,7 +40,8 @@ needs, from the --facts files and the headings of the text, and it does not see 
 sentences, so the draft does not steer it. A second call finds the need that each sentence
 serves. The sentences that serve no need are removed in the --out file. A report with the
 needs, the need of each sentence and the needs that no sentence serves (the gaps) goes to a
-file with the same name and `.needs.md` added. --reader-wants sets another goal than the
+file with the same name and `.needs.md` added. For an HTML page, `needs` writes only that
+report, and does not change the page. --reader-wants sets another goal than the
 goal of the form.
 
 The calls start the same kind of agent as the one that runs the tool (`claude -p` under
@@ -57,6 +58,7 @@ import agents  # noqa: E402
 import pipe  # noqa: E402
 from reading_compiler import DEFAULT_READER_KNOWS  # noqa: E402
 from workflows import needs as needs_workflow  # noqa: E402
+from workflows import needs_check as needs_check_workflow  # noqa: E402
 from workflows import read as read_workflow  # noqa: E402
 from workflows import rewrite as rewrite_workflow  # noqa: E402
 
@@ -111,10 +113,10 @@ def main():
             print("rewrite takes Markdown. For an HTML page, use read.", file=sys.stderr)
             return 2
         records = rewrite_workflow.run(a.input, a.out, a.reader_knows, a.context, a.repo)
+    elif a.cmd == "needs" and a.input.endswith(".html"):
+        records = needs_check_workflow.run(a.input, a.out + ".needs.md", a.form, a.reader_knows, a.facts,
+                                           a.reader_wants)
     elif a.cmd == "needs":
-        if a.input.endswith(".html"):
-            print("needs takes Markdown.", file=sys.stderr)
-            return 2
         records = needs_workflow.run(a.input, a.out, a.form, a.reader_knows, a.facts, a.reader_wants)
     else:
         records = read_workflow.run(a.input, a.out, a.reader_knows, a.repo)

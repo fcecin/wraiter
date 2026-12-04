@@ -65,7 +65,7 @@ The stages pass records as JSON Lines: one JSON object on each line. A record is
 | `limit` | Adds `limited` to each proposal that changes a link, or that is longer than its block by more than `WRAITER_MAX_GROWTH`. It removes no field. | no | in `components/` |
 | `reread` | Reads each proposal with the state of knowledge of its block, and adds a `verdict`. | model | in `components/` |
 | `report` | Writes a Markdown report of the records for a person. | no | in `components/` |
-| `sentences` | Cuts each paragraph and each list into sentences. | no | in `components/` |
+| `sentences` | Cuts each paragraph, list, table row and definition text into sentences. | no | in `components/` |
 | `needs` | Lists what the reader of a form needs, from the form, the goal of the reader, the facts of the subject and the headings of the text. It does not see the sentences. | model | in `components/` |
 | `map-needs` | Gives each sentence the needs that it serves, from the fixed list of needs. A need that no sentence serves is a gap. | model | in `components/` |
 | `retract` | Removes each sentence that serves no need, and writes its block again. | no | in `components/` |
@@ -84,6 +84,7 @@ A component has a `run(records, **options)` function, which is a generator of re
 | `confusion` | `parse-change`, `read-whole`, `report` | planned; `confusion_pass.py` does this job today |
 | `coined` | `parse-change`, `detect-coined`, `report` | planned; `coined_terms.py` does this job today |
 | `needs` | `parse`, `sentences`, `needs`, `map-needs`, `retract`, `apply`, `needs-report` | in `workflows/`; `wraiter.py needs` runs it |
+| `needs-check` | `parse`, `sentences`, `needs`, `map-needs`, `needs-report` | in `workflows/`; `wraiter.py needs` runs it on an HTML page |
 | `links` | `parse`, `attach-links`, `judge-links`, `report` | planned; `link_targets.py --check` does this job today |
 
 The repeat of a writer and the reader is the component `rounds`, and the order of the blocks is the component `walk`, so the workflows have no loop. Each round replaces the `proposal`, `limited` and `verdict` of the round before it. `walk` and `rounds` have no command form, because their options are other components. The components that `walk` runs give a function `one(record, state, doc, **options)` for one block, and the others give `run(records, **options)`.

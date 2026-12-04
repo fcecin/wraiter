@@ -1,6 +1,8 @@
-"""sentences: cuts each paragraph and each list of a text into sentences.
+"""sentences: cuts each paragraph, list, table and definition of a text into sentences.
 
-It adds `sentences` to each block of the kinds paragraph and list: a list of
+In a table, each row after the first (the header) is an item. In a definition, only the
+text after the term is cut: the term, for example a signature, is not a sentence. It adds
+`sentences` to each block of these kinds: a list of
 {"id", "item", "text"}. `id` is unique in the text (S1, S2, ...). `item` is the number of
 the list item that the sentence is in (0 for a paragraph). `retract` uses the two to write
 the block again. A sentence ends at ".", "!" or "?" before a space and a capital letter,
@@ -12,7 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-KINDS = ("paragraph", "list")
+KINDS = ("paragraph", "list", "table", "definition")
 MARK = re.compile(r"^(\s*(?:[-*]|\d+\.)\s+)")
 END = re.compile(r"(?<=[.!?])\s+(?=[A-Z`\"'(\[*_])")
 
@@ -21,6 +23,11 @@ def items(r):
     """The items of the block: [(mark, text)]. A paragraph is one item with no mark."""
     if r["kind"] == "paragraph":
         return [("", " ".join(l.strip() for l in r["text"].split("\n")))]
+    if r["kind"] == "table":
+        return [("", line.strip()) for line in r["text"].split("\n")[1:] if line.strip()]
+    if r["kind"] == "definition":
+        term, _, body = r["text"].partition("\n")
+        return [(term + "\n", body.removeprefix(": ").strip())]
     out = []
     for line in r["text"].split("\n"):
         m = MARK.match(line)
