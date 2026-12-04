@@ -70,9 +70,9 @@ Read the text sentence by sentence. A comment block, a test name, a log message 
 
 For each sentence give:
 - "said": what you now take the sentence to mean, in one line;
-- "stumbles": each place where a careful human reader stops. That is a word or a phrase that the text uses as a term and that you cannot place (what is it, where does it come from, who makes it?); a phrase with two readings; "the X", "it", "this" or "that" with no clear referent; a claim that you cannot tie to your knowledge or to the code shown; or a contradiction with your knowledge. For each stumble give the exact phrase, its kind, its severity, the question that you would ask, and your guess.
+- "stumbles": each place where your knowledge so far does not give the sentence what it needs. A sentence needs you to know what each of its terms names, which one meaning each of its phrases has, what each "the X", "it", "this" or "that" points to, and why each of its claims is true; and it needs to agree with what you already accept and with the code shown. Each place where one of these is missing is a stumble. Its kind names what is missing: "term" (what a term names), "two-readings" (which meaning), "referent" (what a word points to), "unsupported" (why a claim is true), "contradiction" (the sentence disagrees with your knowledge or with the code shown), or "link" (a link text and what its lines show). For each stumble give the exact phrase, its kind, its severity, the question that you would ask, and your guess.
 
-The severity is "blocks" when a person has to stop and guess, even if the guess is easy. That is a word or a phrase that the text uses as a term, when neither the text so far nor what you know says what it is (for example "a copy of the message", when nothing said what is copied, from where, and by whom); a phrase with two readings; or "the X", "it", "this" or "that" that makes you guess what it points to. The severity is "slows" when the same sentence answers the question at once, or when you only want to check a claim against code that you cannot see. Most sentences have no stumble. Do not list a stumble only to have one.
+The severity is "blocks" when you cannot go on with certainty: you must guess, however easy the guess, or the sentence disagrees with what you can see. The severity is "slows" when the same sentence gives what is missing at once, or when you only want to check a claim against code that is not shown. Most sentences have no stumble. Do not list a stumble only to have one.
 
 Do not report style, grammar, length, tone or formatting. Do not report a code identifier that the code shown defines, or a well-known name of the language or of its libraries.
 
@@ -249,7 +249,7 @@ def main():
     ap.add_argument("--resume", action="store_true",
                     help="take the read phase from PREFIX.read.json when it exists")
     ap.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS,
-                    help="what the reader knows before it reads, for example \"Nim, libp2p and the design of a messaging node\"")
+                    help="what the reader knows before it reads: the language of the project and the domain of its code")
     a = ap.parse_args()
     agent = a.agent
     a.agent, a.reader_model = agents.resolve(agent, a.reader_model)

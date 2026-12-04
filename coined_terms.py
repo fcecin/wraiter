@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Lists the words that a change uses far more often than its base branch does.
 
-These are candidates for words that the change made up. A writer who makes up a word, for
-example "a copy of the message" for a message that a node received back from the network,
-stops seeing it as made up, because the writer remembers what it means. This script needs
+These are candidates for words that the change made up. A writer who makes up a word stops
+seeing it as made up, because the writer remembers what it means. This script needs
 no model. It compares the frequency of each word in the text for a person that the change
 adds with the frequency of the word in the same kind of text in the base tree.
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Lists each code link of a Markdown text with the lines that it opens.
 
-A person, or the model that --check runs, can then see whether each link text names what
-its link shows. A link text that names something else confuses a reader: "the two passes"
-on a link to one line, or "the reply" on a link to a timeout.
+A person, or the model that --check runs, can then see whether each link text describes what
+its lines show. A link text that describes something that its lines do not show misleads a
+reader, who expects to find it there.
 
 Links that it resolves:
 - relative GitHub blob links: `../blob/<commit>/<path>#L<n>` (or `#L<n>-L<m>`)
@@ -32,7 +32,7 @@ import agents  # noqa: E402
 
 JUDGE = """Each item below is a link of a text: the link text, then the line of code that the link opens.
 
-A link text must name what the line shows: the identifier that the line defines or calls, the action that the line does, or the condition that it tests. A link text that names something else confuses a reader. Examples of a wrong link text: "the two passes" on a link to one line that filters a list; "sends it again" on a line that stops a loop; "the mix send processor" on a line that sets an error text.
+A link text must describe what the lines that the link opens show, and nothing that they do not show. A reader who follows a link expects to find there what its text describes. Judge each link text only against its lines.
 
 For each item, answer whether the link text names what the line shows. Answer with one JSON object and nothing else:
 {"links": [{"n": 1, "names_it": true, "why": "...", "better_text": "..."}]}

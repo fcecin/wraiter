@@ -36,12 +36,7 @@ TASK = """Read the material below in order, as a human reviewer reads a pull req
 
 Your only job is to find each place where the WORDS would confuse a careful human reader. Look at the PR text, the commit message, and, in the diff, only at the parts that a person reads: comments, doc comments (lines with `##`), test names, suite names, log messages, error strings, and Markdown docs. Read the code only as context for those parts.
 
-Report a place when:
-- it uses a word or a phrase as a term, and neither the text nor the code tells what it is (for example "a copy" with no word on what is copied, from where, and by whom);
-- it has two readings;
-- "the X", "it", "this" or "that" has no clear referent in the same line or the line before it;
-- it leans on a sentence that the reader does not have;
-- it says something that you cannot tie to the code that the diff shows.
+Report each place where a careful reader, with only the words before it and the code that the diff shows, does not get what the words need: what a term names, which one meaning a phrase has, what "the X", "it", "this" or "that" points to, why a claim is true, or agreement with the code that the diff shows.
 
 Do not report style, grammar, length, tone or formatting. Do not report a code identifier that the diff defines, or a well-known name of the language or of its libraries. Do not report a place that is clear.
 
@@ -67,7 +62,7 @@ def main() -> int:
     ap.add_argument("--model", help="the default is Opus for claude and Sol for codex")
     ap.add_argument("--effort", default="high")
     ap.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS,
-                    help="what the reader knows before it reads, for example \"Nim, libp2p and the design of a messaging node\"")
+                    help="what the reader knows before it reads: the language of the project and the domain of its code")
     a = ap.parse_args()
     a.agent, a.model = agents.resolve(a.agent, a.model)
 
