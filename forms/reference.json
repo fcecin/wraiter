@@ -1,0 +1,9 @@
+{
+ "name": "reference",
+ "reader": "a person who uses the subject and looks up one item",
+ "goal": "use the item correctly in their own work",
+ "detail": "complete for each item: each behavior that a user can see and that can change a call or its result, with its limits, its errors and the effect of each option",
+ "teaching": "it does not teach and does not tell a story: it gives one item at a time",
+ "needed": "each behavior of the item that a user can see, and that can change what the user writes or what the user gets",
+ "leave_out": "how the item works inside when a user cannot see it, the history of the item, lessons, and opinions"
+}

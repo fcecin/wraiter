@@ -1,0 +1,9 @@
+{
+ "name": "explanation",
+ "reader": "a person who wants to understand the design of the subject",
+ "goal": "understand why the subject works as it does, so as to make good choices with it",
+ "detail": "the ideas, the trade-offs and the reasons",
+ "teaching": "it explains: it connects each idea to its reason",
+ "needed": "the ideas of the design, the problem that each one solves, and what each one costs",
+ "leave_out": "steps, the full list of options, and the exact form of each call"
+}

@@ -1,0 +1,9 @@
+{
+ "name": "commit",
+ "reader": "a maintainer who reads the history of the code later",
+ "goal": "understand why the code changed",
+ "detail": "the reason for the change, and the behavior that changed",
+ "teaching": "it does not teach",
+ "needed": "the reason for the change, and each change of behavior that a user or a caller can see",
+ "leave_out": "what the diff shows, the history of the work, and the process of the author"
+}

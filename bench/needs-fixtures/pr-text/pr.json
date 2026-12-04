@@ -1,0 +1,18 @@
+{
+ "retract": [
+  "`if key not in out`",
+  "named `seen`",
+  "I first tried"
+ ],
+ "keep": [
+  "now uses the last value",
+  "`test_last_value_wins`"
+ ],
+ "gaps": [
+  [
+   "warning",
+   "warn",
+   "log"
+  ]
+ ]
+}

@@ -4,6 +4,8 @@
     wraiter.py rewrite --in TEXT --out NEW_TEXT [--context FILE ...] [--repo REPO]
                        [--reader-knows TEXT] [--rounds N]
     wraiter.py read --in TEXT_OR_HTML --out STUMBLES.md [--repo REPO] [--reader-knows TEXT]
+    wraiter.py needs --in TEXT --out NEW_TEXT --form FORM --facts FILE [--facts FILE ...]
+                     [--reader-knows TEXT] [--reader-wants TEXT]
 
 Two kinds of `claude -p` call do the work, the reader and the writer. The text is cut into
 blocks: the title, each paragraph and each list (in an HTML page, also each table, and each
@@ -31,6 +33,16 @@ diff that the text describes), so that each new line stays true, and it keeps th
 each link byte for byte. The new text goes to the --out file, and a log of each change and its
 reason goes to a file with the same name and `.log.md` added.
 
+`needs` asks of each sentence if the reader needs it. The answer depends on the form of
+the text, a file of forms/ (for example tutorial, reference or pr), because each form has
+another reader, goal and level of detail. A first call lists what the reader of that form
+needs, from the --facts files and the headings of the text, and it does not see the
+sentences, so the draft does not steer it. A second call finds the need that each sentence
+serves. The sentences that serve no need are removed in the --out file. A report with the
+needs, the need of each sentence and the needs that no sentence serves (the gaps) goes to a
+file with the same name and `.needs.md` added. --reader-wants sets another goal than the
+goal of the form.
+
 The calls start the same kind of agent as the one that runs the tool (`claude -p` under
 Claude Code, `codex exec` under Codex, see agents.py), with no settings and no saved session. Set TMPDIR to a directory that
 you own: the tool writes its prompts there.
@@ -44,6 +56,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agents  # noqa: E402
 import pipe  # noqa: E402
 from reading_compiler import DEFAULT_READER_KNOWS  # noqa: E402
+from workflows import needs as needs_workflow  # noqa: E402
 from workflows import read as read_workflow  # noqa: E402
 from workflows import rewrite as rewrite_workflow  # noqa: E402
 
@@ -73,8 +86,22 @@ def main():
     d.add_argument("--reader-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
     d.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
     d.add_argument("--repo", help="a local clone that has the commits of the code links, so that the reader sees the lines that each link opens")
+    n = sub.add_parser("needs", help="keep only the sentences that the reader of a form needs, and list the gaps")
+    n.add_argument("--in", dest="input", required=True)
+    n.add_argument("--out", required=True)
+    n.add_argument("--form", required=True,
+                   choices=sorted(f[:-5] for f in os.listdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "forms"))))
+    n.add_argument("--facts", action="append", required=True,
+                   help="a file of facts of the subject, for example a spec, the code or the diff")
+    n.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
+    n.add_argument("--reader-wants", help="the goal of the reader, if not the goal of the form")
+    n.add_argument("--agent", choices=agents.AGENTS, default="auto",
+                   help="claude or codex: the same kind as the agent that runs the tool (auto)")
+    n.add_argument("--judge-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
+    n.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
     a = ap.parse_args()
-    settings = {"WRAITER_AGENT": a.agent, "WRAITER_READER_MODEL": a.reader_model,
+    settings = {"WRAITER_AGENT": a.agent, "WRAITER_READER_MODEL": getattr(a, "reader_model", None),
+                "WRAITER_JUDGE_MODEL": getattr(a, "judge_model", None),
                 "WRAITER_WRITER_MODEL": getattr(a, "writer_model", None), "WRAITER_EFFORT": a.effort,
                 "WRAITER_ROUNDS": str(a.rounds) if a.cmd == "rewrite" else None}
     os.environ.update({k: v for k, v in settings.items() if v})
@@ -84,6 +111,11 @@ def main():
             print("rewrite takes Markdown. For an HTML page, use read.", file=sys.stderr)
             return 2
         records = rewrite_workflow.run(a.input, a.out, a.reader_knows, a.context, a.repo)
+    elif a.cmd == "needs":
+        if a.input.endswith(".html"):
+            print("needs takes Markdown.", file=sys.stderr)
+            return 2
+        records = needs_workflow.run(a.input, a.out, a.form, a.reader_knows, a.facts, a.reader_wants)
     else:
         records = read_workflow.run(a.input, a.out, a.reader_knows, a.repo)
     for _ in records:

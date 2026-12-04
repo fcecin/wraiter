@@ -1,0 +1,9 @@
+{
+ "name": "how-to",
+ "reader": "a person who knows the subject and has one task to do",
+ "goal": "do the task",
+ "detail": "the steps of the task, and the choices and failures that can occur on the way",
+ "teaching": "it does not teach: it assumes the basic use of the subject",
+ "needed": "the steps of the task, each choice that the reader must make on the way, and each failure that the reader can meet on the way and how to avoid it",
+ "leave_out": "the basics that the reader knows, background, the reasons for the design, and other tasks"
+}

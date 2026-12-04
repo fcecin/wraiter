@@ -25,7 +25,8 @@ components/    one module for each job
 workflows/     the arrangements of components
 pipe.py        pipeline(), the command-line wrapper, and the cache
 agents.py      the start of a model call (claude -p or codex exec)
-bench/         the fixtures, the runner, and the check of the workflows
+bench/         the fixtures, the runners, and the check of the workflows
+forms/         one file for each form of text (tutorial, reference, pr, ...): its reader, goal and detail
 archive/       modules that a newer module replaced, kept so that they still run
 ```
 
@@ -41,7 +42,7 @@ The stages pass records as JSON Lines: one JSON object on each line. A record is
 - `kind` is one of `title`, `heading`, `paragraph`, `list`, `table`, `definition`, `code` and `caption`. When the input is a change to a repository (a commit with its diff), the kinds also include `commit-message` and `hunk`.
 - A *text block* is a record of any kind except `code` and `caption`. The reader reads the text blocks, and it sees the code blocks only as context.
 - A stage adds fields to a record. It can replace a field that it added itself, but it does not remove or change a field that another stage added. No stage removes a record. So a later stage can read each field and each record of an earlier stage.
-- The fields that the stages add are `code` (the code blocks of the same text that are next to a block), `links` (the lines that each code link opens; a code link is a GitHub link to lines of a file at a commit), `findings` (the results of the checks of a block, with or without a model), `selected` (the block goes to the writer), `reading` (what the reader took each sentence to mean, its stumbles, and the knowledge of the reader after the block, which the next block starts from), `proposal` (a new form of the block, or a quote of an earlier line that answers the stumble), `limited` (the reason why `limit` refused a proposal), and `verdict` (if the reader still stumbles on the proposal).
+- The fields that the stages add are `code` (the code blocks of the same text that are next to a block), `links` (the lines that each code link opens; a code link is a GitHub link to lines of a file at a commit), `findings` (the results of the checks of a block, with or without a model), `selected` (the block goes to the writer), `reading` (what the reader took each sentence to mean, its stumbles, and the knowledge of the reader after the block, which the next block starts from), `proposal` (a new form of the block, or a quote of an earlier line that answers the stumble), `limited` (the reason why `limit` refused a proposal), `verdict` (if the reader still stumbles on the proposal), `sentences` (the sentences of a paragraph or a list, and for each one the needs that it serves), `needs` (what the reader of the form needs, the same list on each record), `gaps` (the needs that no sentence serves, the same list on each record), and `retracted` (the sentences that `retract` removed).
 - The record order is the order of the text. The reader reads the records in that order.
 
 ## The components
@@ -64,6 +65,11 @@ The stages pass records as JSON Lines: one JSON object on each line. A record is
 | `limit` | Adds `limited` to each proposal that changes a link, or that is longer than its block by more than `WRAITER_MAX_GROWTH`. It removes no field. | no | in `components/` |
 | `reread` | Reads each proposal with the state of knowledge of its block, and adds a `verdict`. | model | in `components/` |
 | `report` | Writes a Markdown report of the records for a person. | no | in `components/` |
+| `sentences` | Cuts each paragraph and each list into sentences. | no | in `components/` |
+| `needs` | Lists what the reader of a form needs, from the form, the goal of the reader, the facts of the subject and the headings of the text. It does not see the sentences. | model | in `components/` |
+| `map-needs` | Gives each sentence the needs that it serves, from the fixed list of needs. A need that no sentence serves is a gap. | model | in `components/` |
+| `retract` | Removes each sentence that serves no need, and writes its block again. | no | in `components/` |
+| `needs-report` | Writes the needs, the need of each sentence and the gaps for a person. | no | in `components/` |
 | `apply` | Writes the source again with the current text of each block: the last proposal that `limit` did not refuse, else the old text. | no | in `components/` |
 
 A component has a `run(records, **options)` function, which is a generator of records. It can also run alone as a command: `python3 -m components.parse page.html | python3 -m components.read`. The command reads JSON Lines on standard input and writes JSON Lines to standard output. Use it to examine one stage.
@@ -77,6 +83,7 @@ A component has a `run(records, **options)` function, which is a generator of re
 | `pr-check` | `parse-change`, `detect-coined`, `walk` (with `read` and `select`), the rounds of `answer` and `reread`, `report` | planned; `reading_compiler.py` does this job today |
 | `confusion` | `parse-change`, `read-whole`, `report` | planned; `confusion_pass.py` does this job today |
 | `coined` | `parse-change`, `detect-coined`, `report` | planned; `coined_terms.py` does this job today |
+| `needs` | `parse`, `sentences`, `needs`, `map-needs`, `retract`, `apply`, `needs-report` | in `workflows/`; `wraiter.py needs` runs it |
 | `links` | `parse`, `attach-links`, `judge-links`, `report` | planned; `link_targets.py --check` does this job today |
 
 The repeat of a writer and the reader is the component `rounds`, and the order of the blocks is the component `walk`, so the workflows have no loop. Each round replaces the `proposal`, `limited` and `verdict` of the round before it. `walk` and `rounds` have no command form, because their options are other components. The components that `walk` runs give a function `one(record, state, doc, **options)` for one block, and the others give `run(records, **options)`.
@@ -148,6 +155,20 @@ The first fixtures, one for each kind:
 | A referent with nothing before it | "it", "this" or "the program", with no earlier text that it can point to. | stumble on it |
 | Code next to the text | "This program prints the sum", with the program in the code block just below. | not stumble on "this program" |
 | A signature and its text | A `<dt>` with a signature, and a `<dd>` that says what it does. | not stumble on the signature |
+
+### The need of each sentence
+
+The reader and the writer of `rewrite` take each sentence of the draft as given. The draft came from one call of a model, with the habits of that model, and nothing checked if each sentence must be there. Each stumble has two fixes: tell the reader more, or remove the sentence that caused the question. The second fix is right when the reader does not need the sentence.
+
+The need of a sentence depends on the form of the text. A tutorial, a how-to guide, a reference, an explanation, a PR text and a commit message each have another reader, goal, level of detail and amount of teaching. A file of `forms/` gives these for one form, as data. A new form is a new file, with no change to a component.
+
+The rules of the judgment:
+
+- A fact is a need only when the reader, with the goal of the form, does something different without it: the reader writes or does something else, makes another choice, or meets a failure. True or interesting is not enough.
+- `needs` does not see the sentences of the draft, so the draft does not steer it. It sees the headings, which give the scope. A draft whose sentences go past its headings loses those sentences.
+- `map-needs` gets a fixed list of needs and cannot add to it. It judges each sentence by what it adds to the other sentences.
+
+`bench/needs.py` scores the `needs` workflow on `bench/needs-fixtures/`. A fixture has a draft, the facts of its subject, what the reader knows, and one file `FORM.json` for each form that it judges the draft as. That file lists the sentences to retract, the sentences to keep, and the gaps to find. The same draft under two forms shows that the judgment follows the form: a fixture has a sentence that one form retracts and the other keeps. To measure the stability of a judgment, run the bench with an empty `WRAITER_CACHE` more than once.
 
 ## The cost of the measure
 

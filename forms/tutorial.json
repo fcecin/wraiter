@@ -1,0 +1,9 @@
+{
+ "name": "tutorial",
+ "reader": "a person who is new to the subject, and who learns it by doing",
+ "goal": "do the steps of the tutorial, and get one working result",
+ "detail": "only what the one path of the tutorial needs",
+ "teaching": "it teaches: each step says what to do, and what the reader sees after it",
+ "needed": "the actions of the one path in their order, and what the reader must see or check to know that a step worked",
+ "leave_out": "options and other paths, limits and failures that the path does not meet, how the subject works inside, and the reasons for its design"
+}

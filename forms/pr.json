@@ -1,0 +1,9 @@
+{
+ "name": "pr",
+ "reader": "a reviewer of the change, who has the diff",
+ "goal": "decide whether to merge the change, and what to check in it",
+ "detail": "what the change does to the behavior, why, its risks, and how it was verified",
+ "teaching": "it does not teach: it informs a decision",
+ "needed": "each change of behavior that a user or a caller can see, the reason for the change, each risk, and the evidence that the change works",
+ "leave_out": "what the diff shows line by line, the history of the work, and the process of the author"
+}

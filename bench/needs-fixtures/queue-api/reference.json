@@ -1,0 +1,17 @@
+{
+ "retract": [
+  "_items"
+ ],
+ "keep": [
+  "4 GiB",
+  "returns `None`",
+  "makes it",
+  "Call `push(item)`",
+  "Call `pop()`"
+ ],
+ "gaps": [
+  [
+   "close"
+  ]
+ ]
+}

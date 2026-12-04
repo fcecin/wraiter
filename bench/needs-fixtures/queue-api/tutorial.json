@@ -1,0 +1,17 @@
+{
+ "retract": [
+  "_items",
+  "4 GiB",
+  "one read call"
+ ],
+ "keep": [
+  "Call `open(path)`",
+  "Call `push(item)`",
+  "Call `pop()`"
+ ],
+ "gaps": [
+  [
+   "close"
+  ]
+ ]
+}
