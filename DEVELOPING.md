@@ -31,6 +31,10 @@ The method, which each change of a prompt follows:
 
 `bench/unlock.py` runs this test on `bench/unlock/cases.jsonl`.
 
+### The loop of use
+
+wraiter improves with use. Its owner runs it on a text, reads the result, and complains about what is still wrong. Each complaint becomes a case of the unlock test, and a change of a prompt must catch more cases. When the text that wraiter gives has few defects, its author edits the rest by hand, as a person edits a text after an editor, or edits code that is close to right. The author fixes each fact against the code, and runs the checks of the project after the edit.
+
 ## The design
 
 wraiter has two kinds of parts: components and workflows.

@@ -24,7 +24,7 @@ TASK = """Each block below lost some sentences. A reader reads only the new bloc
 
 {blocks}
 
-Find each break in the new blocks: a sentence that stays refers back to a removed sentence (by "it", "this", "they", "these", "so", "the same", or another word that points back), uses a term or a name that only a removed sentence introduced, or becomes false, unclear or out of place without it. A removed sentence that is only true or useful is not a break.
+Find each break in the new blocks, and in the text just before and just after each block: a sentence that stays refers back to a removed sentence (by "it", "this", "they", "these", "so", "the same", or another word that points back), uses a term or a name that only a removed sentence introduced, or becomes false, unclear or out of place without it. A heading, or a sentence that leads into the block after it ("these rules:"), that is left with nothing to lead into is a break too: restore the removed sentences that it led into. A removed sentence that is only true or useful is not a break.
 
 Fix each break in one of two ways:
 - "repair": give the new text of the sentence that stays, changed by a few words so that it stands alone: a word that points back goes, or becomes the noun that it stands for. The repair adds no fact, and keeps each mark of code.
@@ -40,10 +40,16 @@ def run(records):
     records = list(records)
     changed = [r for r in records if r.get("retracted")]
     if changed:
+        text_of = lambda x: (x.get("current", x["text"]) if x.get("retracted") is not None else x["text"]) if x else "(nothing)"
+        order = [x for x in records if x["kind"] not in ("blank", "comment")]
         parts = []
         for r in changed:
+            i = order.index(r)
+            before = text_of(order[i - 1]) if i > 0 else "(start of the text)"
+            after = text_of(order[i + 1]) if i + 1 < len(order) else "(end of the text)"
             cut = [s for s in r["sentences"] if s["id"] in r["retracted"]]
-            parts.append(f"----- block {r['id']} -----\nold:\n{r['text']}\nnew:\n{r['current'] or '(nothing)'}\n"
+            parts.append(f"----- block {r['id']} -----\njust before it:\n{before}\nold:\n{r['text']}\n"
+                         f"new:\n{r['current'] or '(nothing)'}\njust after it:\n{after}\n"
                          "removed:\n" + "\n".join(f"{s['id']}: {s['text']}" for s in cut))
         answer = ask(SYSTEM, TASK.format(blocks="\n\n".join(parts)), "reader")
         fixes = {a.get("id"): a for a in answer.get("fixes", [])}
