@@ -26,7 +26,7 @@ TASK = """===== what the reader needs =====
 
 For each sentence that has a part that serves none of its needs, give a shorter form of the sentence that keeps all that tells those needs, and drops that part. Such a part is, for example, the mechanism behind an effect that the reader sees but does not use, a part that tells again what another sentence tells, or a word or a clause that adds nothing.
 
-The short form adds no fact, keeps each mark of code, and reads as one plain sentence. Give nothing for a sentence whose each part serves a need.
+The short form says the same thing to the reader: a reader of the short form believes all that a reader of the long form believes about what it serves, and nothing more. A word that sets the weight of a claim (that it is all that is needed, that it is the only way, that it holds always) is part of the claim. The short form adds no fact, keeps each mark of code, keeps each credit to a source, and reads as one plain sentence. Give nothing for a sentence whose each part serves a need.
 
 Answer with one JSON object and nothing else:
 {{"sentences": [{{"id": "S1", "short": "...", "dropped": "..."}}]}}

@@ -8,10 +8,23 @@ A writer, a person or an AI, also cannot see the terms that it made up while it 
 
 This project, wraiter, feeds the output of each model call back in as the input of the next call. A reader, which is an AI agent call that knows only the text and what `--reader-knows` tells it, reads the text in order, one block at a time (a block is a paragraph, a list, a table, or a hunk of a diff), the way a person reads a pull request. Each stumble of the reader on a block (a place where it has to stop and guess) goes as input to a writer, which is a second agent call that also gets the change that the text describes. The writer answers with a new version of that block, or with a quote of an earlier line that already answers the stumble. The reader then reads that answer. This repeats until the reader reads that block with no stumble that blocks it, or until `--rounds` rounds are done. A stumble blocks the reader when a person would have to stop and guess, even if the guess is easy. A stumble that the same sentence answers at once only slows the reader.
 
+## One pass over the docs of a repository
+
+To have wraiter improve the docs of a repository, run from any directory:
+
+    TMPDIR=<a directory that you own> python3 ~/wyn/wraiter/wraiter.py repo <the repository> --tier high --effort high
+
+It edits the pages under `docs/` in place, in the order of the links of the index, with the README as the text that the reader read first. For each page it picks the form (tutorial, how-to, reference, explanation, overview), removes each sentence that its reader does not need or that tells again what the reader already read, repairs what a removal breaks, cuts the parts of sentences that serve no need, and puts the words of the field in place of the phrases that its people would not write. The facts are the source and build files of the repository. `--tier` and `--effort` set the cost (`high` is Opus or Sol at the effort high). `--report-only` changes no page, and `--readme` edits the README too. The reports go to `TMPDIR/wraiter-repo-<name>/`. Save or commit the docs first, because the pass changes them. Then run the checks of the repository, for example the build of its examples.
+
+The owner of the docs reads the result and names what is still wrong. Each such complaint becomes a case of `bench/unlock.py` (see DEVELOPING.md), so that the next pass catches it.
+
 ## The tools
 
 | Tool | What it does | Model calls |
 | --- | --- | --- |
+| `wraiter.py repo` | One pass over the docs of a repository, in place (see above). | about ten for each page |
+| `wraiter.py needs` | Removes each sentence of a page that its reader does not need, for the form of the page, and lists the needs that no sentence serves. | about five for each page |
+| `wraiter.py phrasing` | Puts the words of the field in place of each phrase of an HTML page that its people would not write. Its judge is a model of the other vendor. | one for each page |
 | `wraiter.py rewrite` | Text in, text out. The reader reads the text one block at a time. When it stumbles on a block, the writer writes the block again, and the reader reads the new block before it goes on. With `--repo` (the path of a local clone of the repository that the links point into), the reader and the writer also see the lines that each code link (a GitHub link to lines of a file at a commit) opens, and a link whose text does not name what those lines show is a stumble. | about two for each block |
 | `wraiter.py read` | Runs only the reader over a Markdown text or an HTML page, and lists each stumble with its question and guess. The reader also gets the code blocks next to each block of text, with their captions (`<p class="file">`), and it reads a `<dt>` and its `<dd>` as one block. | about one for each block |
 | `coined_terms.py` | Lists the words that a change uses far more often than its base branch does. These are candidates for words that the change made up. | none, under a second |

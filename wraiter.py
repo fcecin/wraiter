@@ -4,6 +4,7 @@
     wraiter.py rewrite --in TEXT --out NEW_TEXT [--context FILE ...] [--repo REPO]
                        [--reader-knows TEXT] [--rounds N]
     wraiter.py read --in TEXT_OR_HTML --out STUMBLES.md [--repo REPO] [--reader-knows TEXT]
+    wraiter.py repo PATH [--tier low|medium|high|max] [--effort LEVEL] [--report-only]
     wraiter.py needs --in TEXT --out NEW_TEXT --form FORM --facts FILE [--facts FILE ...]
                      [--reader-knows TEXT] [--reader-wants TEXT]
 
@@ -51,6 +52,12 @@ figure of speech for a plain thing, an abstract noun, a name made up for a step)
 the words of the field in its place. Its judge is a model of the other vendor (Codex under
 Claude Code), because a model rates the wording of a model of its kind as natural.
 
+`repo` is one pass over the docs of a repository: the index of docs/, then each other page,
+with the README as the text that the reader read first (--readme edits it too). It picks the form of each page, runs `needs` with the README and the index as the
+texts read before, then `phrasing` on each HTML page, and writes each text in place. The
+facts are the source and build files of the repository. The reports go to
+TMPDIR/wraiter-repo-NAME. Commit or copy the texts first: `repo` changes them.
+
 The calls start the same kind of agent as the one that runs the tool (`claude -p` under
 Claude Code, `codex exec` under Codex, see agents.py), with no settings and no saved session. Set TMPDIR to a directory that
 you own: the tool writes its prompts there.
@@ -68,6 +75,7 @@ from workflows import needs as needs_workflow  # noqa: E402
 from workflows import needs_check as needs_check_workflow  # noqa: E402
 from workflows import needs_html as needs_html_workflow  # noqa: E402
 from workflows import phrasing_html as phrasing_html_workflow  # noqa: E402
+from workflows import repo as repo_workflow  # noqa: E402
 from workflows import read as read_workflow  # noqa: E402
 from workflows import rewrite as rewrite_workflow  # noqa: E402
 
@@ -120,6 +128,14 @@ def main():
                     choices=sorted(f[:-5] for f in os.listdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "forms"))))
     ph.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
     ph.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
+    rp = sub.add_parser("repo", help="one pass over the README and the docs of a repository, in place")
+    rp.add_argument("path", help="the root of the repository")
+    rp.add_argument("--tier", default="high", help="the model tier: low, medium, high or max (default high)")
+    rp.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
+    rp.add_argument("--reader-knows", default="the language and the domain of the project, and the use of a library")
+    rp.add_argument("--report-only", action="store_true", help="write only the reports, and change no text")
+    rp.add_argument("--readme", action="store_true", help="edit the README too (by default it is only the text that the reader reads first)")
+    rp.add_argument("--reports", help="the directory of the reports (default: TMPDIR/wraiter-repo-NAME)")
     a = ap.parse_args()
     settings = {"WRAITER_AGENT": getattr(a, "agent", None), "WRAITER_READER_MODEL": getattr(a, "reader_model", None),
                 "WRAITER_JUDGE_MODEL": getattr(a, "judge_model", None),
@@ -138,6 +154,10 @@ def main():
     elif a.cmd == "needs" and a.input.endswith(".html"):
         records = needs_html_workflow.run(a.input, a.out, a.form, a.reader_knows, a.facts, a.reader_wants,
                                           a.read_before)
+    elif a.cmd == "repo":
+        os.environ["WRAITER_MODEL"] = a.tier
+        reports = a.reports or os.path.join(os.environ["TMPDIR"], "wraiter-repo-" + os.path.basename(os.path.abspath(a.path)))
+        records = repo_workflow.run(a.path, reports, a.reader_knows, a.report_only, a.readme)
     elif a.cmd == "phrasing":
         records = phrasing_html_workflow.run(a.input, a.out, a.form, a.reader_knows)
     elif a.cmd == "needs":
