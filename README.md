@@ -15,6 +15,7 @@ wraiter makes each output the next input. A reader with no context reads the tex
 | `wraiter.py rewrite` | Text in, text out. The reader reads the text one block at a time. When it stumbles on a block, the writer writes the block again, and the reader reads the new block before it goes on. | about two for each block |
 | `coined_terms.py` | Lists the words that a change uses far more often than its base branch does. These are candidates for words that the change made up. | none, under a second |
 | `confusion_pass.py` | A reader with no context reads the PR text, the commit message and the diff, and lists each phrase that a person could not place. | one |
+| `link_targets.py --check` | Opens each code link of a Markdown text at its line, and a reader judges whether the link text names what that line shows. "The two passes" on a link to one line that filters a list fails. | one |
 | `reading_compiler.py` | The reader reads the change one part at a time and never sees ahead. Each stumble goes to the writer, and each answer goes back to the reader. | one for each part, then the loop |
 
 ## Requirements
@@ -38,6 +39,10 @@ The words that a change may have made up, with no model:
         --text pr-body.md --text commit-msg.txt
 
 For each listed word, check whether the base branch uses it in the same sense, and whether the text says what it is where it first uses it. If neither is true, replace the word.
+
+Check that each code link of a text names what it opens:
+
+    python3 link_targets.py --repo REPO --check pr-body.md
 
 One pass of a reader with no context:
 
