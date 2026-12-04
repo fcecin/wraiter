@@ -68,6 +68,7 @@ The stages pass records as JSON Lines: one JSON object on each line. A record is
 | `sentences` | Cuts each paragraph, list, table row and definition text into sentences. | no | in `components/` |
 | `needs` | Lists what the reader of a form needs, from the form, the goal of the reader, the facts of the subject and the headings of the text. It does not see the sentences. | model | in `components/` |
 | `map-needs` | Gives each sentence the needs that it serves, from the fixed list of needs. A need that no sentence serves is a gap. | model | in `components/` |
+| `orphans` | Judges again each sentence with no need whose fact is not in the facts (a status, a link to another page, an instruction), with the need test of the form. | model | in `components/` |
 | `retract` | Removes each sentence that serves no need, and writes its block again. | no | in `components/` |
 | `needs-report` | Writes the needs, the need of each sentence and the gaps for a person. | no | in `components/` |
 | `apply` | Writes the source again with the current text of each block: the last proposal that `limit` did not refuse, else the old text. | no | in `components/` |
@@ -83,8 +84,8 @@ A component has a `run(records, **options)` function, which is a generator of re
 | `pr-check` | `parse-change`, `detect-coined`, `walk` (with `read` and `select`), the rounds of `answer` and `reread`, `report` | planned; `reading_compiler.py` does this job today |
 | `confusion` | `parse-change`, `read-whole`, `report` | planned; `confusion_pass.py` does this job today |
 | `coined` | `parse-change`, `detect-coined`, `report` | planned; `coined_terms.py` does this job today |
-| `needs` | `parse`, `sentences`, `needs`, `map-needs`, `retract`, `apply`, `needs-report` | in `workflows/`; `wraiter.py needs` runs it |
-| `needs-check` | `parse`, `sentences`, `needs`, `map-needs`, `needs-report` | in `workflows/`; `wraiter.py needs` runs it on an HTML page |
+| `needs` | `parse`, `sentences`, `needs`, `map-needs`, `orphans`, `retract`, `apply`, `needs-report` | in `workflows/`; `wraiter.py needs` runs it |
+| `needs-check` | `parse`, `sentences`, `needs`, `map-needs`, `orphans`, `needs-report` | in `workflows/`; `wraiter.py needs` runs it on an HTML page |
 | `links` | `parse`, `attach-links`, `judge-links`, `report` | planned; `link_targets.py --check` does this job today |
 
 The repeat of a writer and the reader is the component `rounds`, and the order of the blocks is the component `walk`, so the workflows have no loop. Each round replaces the `proposal`, `limited` and `verdict` of the round before it. `walk` and `rounds` have no command form, because their options are other components. The components that `walk` runs give a function `one(record, state, doc, **options)` for one block, and the others give `run(records, **options)`.
@@ -167,7 +168,9 @@ The rules of the judgment:
 
 - A fact is a need only when the reader, with the goal of the form, does something different without it: the reader writes or does something else, makes another choice, or meets a failure. True or interesting is not enough.
 - `needs` does not see the sentences of the draft, so the draft does not steer it. It sees the headings, which give the scope. A draft whose sentences go past its headings loses those sentences.
-- `map-needs` gets a fixed list of needs and cannot add to it. It judges each sentence by what it adds to the other sentences.
+- `map-needs` gets a fixed list of needs and cannot add to it. It judges each sentence by what it adds to the other sentences. It sees the structure of the text: a sentence that leads into a list, a table or code serves the needs of that block, and a step of a list of steps serves the need of its task.
+- A fact that the facts do not tell was never judged, and that is not the same as not needed. `orphans` gives each such sentence the need test of the form itself.
+- `archive/needs_v1/` has the first form of the workflow, and `bench/needs.py archived` runs it.
 
 `bench/needs.py` scores the `needs` workflow on `bench/needs-fixtures/`. A fixture has a draft, the facts of its subject, what the reader knows, and one file `FORM.json` for each form that it judges the draft as. That file lists the sentences to retract, the sentences to keep, and the gaps to find. The same draft under two forms shows that the judgment follows the form: a fixture has a sentence that one form retracts and the other keeps. To measure the stability of a judgment, run the bench with an empty `WRAITER_CACHE` more than once.
 

@@ -1,0 +1,11 @@
+{
+ "retract": [
+  "This section is about"
+ ],
+ "keep": [
+  "Do these steps",
+  "The program below",
+  "Call `close()`"
+ ],
+ "gaps": []
+}

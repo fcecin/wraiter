@@ -14,7 +14,8 @@ A "gaps" entry passes when a gap of the report has one of its words. The same dr
 two forms tests that the judgment follows the form: a sentence that one form retracts and
 another form keeps.
 
-The bench runs at the model tier low and the effort level high, with the cache of
+`bench/needs.py archived` runs the first form of the workflow, in archive/needs_v1/, to
+compare with. The bench runs at the model tier low and the effort level high, with the cache of
 bench/run.py (WRAITER_MODEL, WRAITER_EFFORT and WRAITER_CACHE set others). Set TMPDIR to a
 directory that you own.
 """
@@ -47,6 +48,10 @@ def parse(report):
 
 
 def main():
+    archived = sys.argv[1:] == ["archived"]
+    if sys.argv[1:] not in ([], ["archived"]):
+        print("usage: bench/needs.py [archived]", file=sys.stderr)
+        return 2
     if not os.environ.get("TMPDIR"):
         print("set TMPDIR to a directory that you own", file=sys.stderr)
         return 2
@@ -59,7 +64,8 @@ def main():
         for case in sorted(fx.glob("*.json")):
             form, want = case.stem, json.loads(case.read_text(encoding="utf-8"))
             out = work / f"{fx.name}.{form}.md"
-            cmd = [sys.executable, str(ROOT / "wraiter.py"), "needs", "--in", str(fx / "source.md"),
+            command = [str(ROOT / "archive" / "needs_v1" / "run.py")] if archived else [str(ROOT / "wraiter.py"), "needs"]
+            cmd = [sys.executable, *command, "--in", str(fx / "source.md"),
                    "--out", str(out), "--form", form, "--facts", str(fx / "facts.md"),
                    "--reader-knows", (fx / "knows").read_text().strip(), "--effort", os.environ["WRAITER_EFFORT"]]
             done = subprocess.run(cmd, capture_output=True, text=True)
