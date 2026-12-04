@@ -80,7 +80,7 @@ def main():
     ap.add_argument("--check", action="store_true", help="have a model judge each pair of a link text and the lines that it opens")
     ap.add_argument("--agent", choices=agents.AGENTS, default="auto",
                     help="claude or codex: the same kind as the agent that runs the tool (auto)")
-    ap.add_argument("--model", help="the default is Opus for claude and Sol for codex")
+    ap.add_argument("--model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
     a = ap.parse_args()
     pairs = []
     body = open(a.text, encoding="utf-8").read()

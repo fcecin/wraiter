@@ -28,7 +28,7 @@ This project, wraiter, feeds the output of each model call back in as the input 
 
 The tools are usually run by an AI agent, for example a Claude Code or Codex session that calls wraiter. wraiter starts the reader and the writer as the same kind of agent as that one: `claude -p` under Claude Code, and `codex exec` under Codex. `--agent auto`, the default, picks it (Claude Code sets the variable `CLAUDECODE`, and Codex sets variables that start with `CODEX_`). `--agent claude` or `--agent codex` sets it. Each call has no saved session and no settings of the machine, and it runs in an empty directory, so that it knows only its prompt.
 
-The default model is Opus for Claude (`claude-opus-5-5`) and Sol for Codex (`gpt-6.2-sol`), for the reader and for the writer. Do not use a frontier model that costs more, such as Claude Fable. The reader needs care, and Opus and Sol give it at a lower cost. `--reader-model` and `--writer-model` set other models.
+Two knobs set the cost of a call, and they name no product. The model tier is low, medium, high or max. The effort level is low, medium, high, xhigh or max. The driver of each agent in `agents.py` changes a tier into a model of that agent, and a level into its effort setting. The default is the tier high and the level high, for the reader and for the writer. `--reader-model`, `--writer-model` and `--effort` set other values. A model option takes a tier, or the name of a model. The environment settings `WRAITER_MAX_MODEL` and `WRAITER_MAX_EFFORT` cap the two knobs for each tool of wraiter. Both caps are high by default. `WRAITER_MAX_CALLS` caps the model calls of one run.
 
 ## Use
 

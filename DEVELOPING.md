@@ -4,7 +4,7 @@ This file gives the design of wraiter and the rules for a change to it. Read it 
 
 wraiter is a set of command-line tools. Each tool gives a text to a language model that reads it as a person with no context does, and reports each place where it stumbles. That model is the *reader*. Some tools also have a second model call, the *writer*, which writes a new form of a block where the reader stumbled.
 
-This file gives the design. On December 4, 2026, the commands `wraiter.py read` and `wraiter.py rewrite` run as workflows of components. The code of `reading_compiler.py`, `confusion_pass.py`, `coined_terms.py` and `link_targets.py` is still in those scripts, and the section "The order of the work" says how it moves into the design.
+This file gives the design, and the rule for a change without churn (see "Change without churn"). On December 4, 2026, the commands `wraiter.py read` and `wraiter.py rewrite` run as workflows of components. The scripts `reading_compiler.py`, `confusion_pass.py`, `coined_terms.py` and `link_targets.py` work as they are, and they stay as they are.
 
 ## The design
 
@@ -26,6 +26,7 @@ workflows/     the arrangements of components
 pipe.py        pipeline(), the command-line wrapper, and the cache
 agents.py      the start of a model call (claude -p or codex exec)
 bench/         the fixtures, the runner, and the check of the workflows
+archive/       modules that a newer module replaced, kept so that they still run
 ```
 
 ## The record
@@ -45,48 +46,50 @@ The stages pass records as JSON Lines: one JSON object on each line. A record is
 
 ## The components
 
-| Component | Its job | Model | Where the code is now |
+| Component | Its job | Model | State |
 |---|---|---|---|
-| `parse` | Cuts a Markdown text, an HTML page or a diff into block records. It picks the format from the name of the file. | no | `blocks_of()` in `wraiter.py`, `html_blocks.py`, `text_segments()` and `diff_segments()` in `reading_compiler.py` |
-| `attach-code` | Adds to each text block the code blocks and captions that are next to it. | no | `nearby_code()` in `wraiter.py` |
-| `attach-links` | Adds to each block the lines that each of its code links opens, read with `git show` from a local clone of the repository that the links point to. The user gives its path. | no | `link_view()` in `wraiter.py`, `pairs_of()` in `link_targets.py` |
-| `detect-coined` | Adds the words that a change uses far more often than its base branch. | no | `coined_terms.py` |
-| `judge-links` | Adds, for each code link, if its text names what its lines show. | model | `link_targets.py --check` |
-| `walk` | Gives each text block, in order, to the steps that it gets as options, and carries the knowledge of the reader from block to block: after the steps, the knowledge grows by the last `reading` of the block. So a block that a writer changed is read before the next block with its new text. It calls a model only through its steps. | no |
-| `read` | Reads one text block with the knowledge of the reader before it, and adds a `reading`. `walk` runs it on each block. | model | `READ_TASK` and `fold()` in `reading_compiler.py` |
-| `read-whole` | Reads all the blocks in one call, as a reviewer reads a pull request, and adds the stumbles. | model | `confusion_pass.py` |
-| `select` | Adds `selected` to each block with a stumble that blocks the reader. It passes on each record. | no | `blocking()` in `wraiter.py` |
-| `propose` | Writes a new form of each block with `selected`, into `proposal`. | model | `REWRITE_TASK` in `wraiter.py` |
-| `answer` | For each stumble of a block with `selected`, quotes an earlier line that answers it, or writes a new form of the line where the reader stumbled, into `proposal`. | model | `ANSWER_TASK` in `reading_compiler.py` |
-| `rounds` | Runs the components that it gets as options (`propose`, `limit` and `reread`) on each block with `selected`, and again while the `verdict` of the block has a blocking stumble, at most `WRAITER_ROUNDS` times. It calls a model only through those components. | no |
-| `limit` | Adds `limited` to each proposal that changes a link, or that is longer than its block by more than `WRAITER_MAX_GROWTH`. It removes no field. | no | the link check in `wraiter.py` |
-| `reread` | Reads each proposal with the state of knowledge of its block, and adds a `verdict`. | model | `REREAD_TASK` in `reading_compiler.py` |
-| `report` | Writes a Markdown report of the records for a person. | no | the logs in `wraiter.py` and `reading_compiler.py` |
-| `apply` | Writes the source again with the current text of each block: the last proposal that `limit` did not refuse, else the old text. | no | the end of `rewrite()` in `wraiter.py` |
+| `parse` | Cuts a Markdown text or an HTML page into block records. It picks the format from the name of the file. | no | in `components/` |
+| `parse-change` | Cuts the texts of a change (a PR text, a commit message) and the text that its diff adds into block records. | no | planned; `reading_compiler.py` does this job today |
+| `attach-code` | Adds to each text block the code blocks and captions that are next to it. | no | in `components/` |
+| `attach-links` | Adds to each block the lines that each of its code links opens, read with `git show` from a local clone of the repository that the links point to. The user gives its path. | no | in `components/` |
+| `detect-coined` | Adds the words that a change uses far more often than its base branch. | no | planned; `coined_terms.py` does this job today |
+| `judge-links` | Adds, for each code link, if its text names what its lines show. | model | planned; `link_targets.py --check` does this job today |
+| `walk` | Gives each text block, in order, to the steps that it gets as options, and carries the knowledge of the reader from block to block: after the steps, the knowledge grows by the last `reading` of the block. So a block that a writer changed is read before the next block with its new text. It calls a model only through its steps. | no | in `components/` |
+| `read` | Reads one text block with the knowledge of the reader before it, and adds a `reading`. `walk` runs it on each block. | model | in `components/` |
+| `read-whole` | Reads all the blocks in one call, as a reviewer reads a pull request, and adds the stumbles. | model | planned; `confusion_pass.py` does this job today |
+| `select` | Adds `selected` to each block with a stumble that blocks the reader. It passes on each record. | no | in `components/` |
+| `propose` | Writes a new form of each block with `selected`, into `proposal`. | model | in `components/` |
+| `answer` | For each stumble of a block with `selected`, quotes an earlier line that answers it, or writes a new form of the line where the reader stumbled, into `proposal`. | model | planned; `reading_compiler.py` does this job today |
+| `rounds` | Runs the components that it gets as options (`propose`, `limit` and `reread`) on each block with `selected`, and again while the `verdict` of the block has a blocking stumble, at most `WRAITER_ROUNDS` times. It calls a model only through those components. | no | in `components/` |
+| `limit` | Adds `limited` to each proposal that changes a link, or that is longer than its block by more than `WRAITER_MAX_GROWTH`. It removes no field. | no | in `components/` |
+| `reread` | Reads each proposal with the state of knowledge of its block, and adds a `verdict`. | model | in `components/` |
+| `report` | Writes a Markdown report of the records for a person. | no | in `components/` |
+| `apply` | Writes the source again with the current text of each block: the last proposal that `limit` did not refuse, else the old text. | no | in `components/` |
 
 A component has a `run(records, **options)` function, which is a generator of records. It can also run alone as a command: `python3 -m components.parse page.html | python3 -m components.read`. The command reads JSON Lines on standard input and writes JSON Lines to standard output. Use it to examine one stage.
 
 ## The workflows
 
-| Workflow | Its components | The command of today that it replaces |
+| Workflow | Its components | State |
 |---|---|---|
-| `read` | `parse`, `attach-code`, `attach-links`, `walk` (with `read`), `report` | `wraiter.py read` |
-| `rewrite` | `parse`, `attach-code`, `attach-links`, `walk` (with `read`, `select`, and `rounds` with `propose`, `limit` and `reread`), `apply`, `report` | `wraiter.py rewrite` |
-| `pr-check` | `parse` (diff), `detect-coined`, `read`, `select`, `rounds` (with `answer` and `reread`), `report` | `reading_compiler.py` |
-| `confusion` | `parse` (diff), `read-whole`, `report` | `confusion_pass.py` |
-| `coined` | `parse` (diff), `detect-coined`, `report` | `coined_terms.py` |
-| `links` | `parse`, `attach-links`, `judge-links`, `report` | `link_targets.py --check` |
+| `read` | `parse`, `attach-code`, `attach-links`, `walk` (with `read`), `report` | in `workflows/`; `wraiter.py read` runs it |
+| `rewrite` | `parse`, `attach-code`, `attach-links`, `walk` (with `read`, `select`, and `rounds` with `propose`, `limit` and `reread`), `apply`, `report` | in `workflows/`; `wraiter.py rewrite` runs it |
+| `pr-check` | `parse-change`, `detect-coined`, `walk` (with `read` and `select`), the rounds of `answer` and `reread`, `report` | planned; `reading_compiler.py` does this job today |
+| `confusion` | `parse-change`, `read-whole`, `report` | planned; `confusion_pass.py` does this job today |
+| `coined` | `parse-change`, `detect-coined`, `report` | planned; `coined_terms.py` does this job today |
+| `links` | `parse`, `attach-links`, `judge-links`, `report` | planned; `link_targets.py --check` does this job today |
 
 The repeat of a writer and the reader is the component `rounds`, and the order of the blocks is the component `walk`, so the workflows have no loop. Each round replaces the `proposal`, `limited` and `verdict` of the round before it. `walk` and `rounds` have no command form, because their options are other components. The components that `walk` runs give a function `one(record, state, doc, **options)` for one block, and the others give `run(records, **options)`.
 
 `propose` and `answer` are two writers, and a workflow uses one of them. Both write `proposal`. From `propose`, it is one new form of the block. From `answer`, it is a list with one entry for each stumble.
 
-The commands of today stay as thin files that call their workflow, with the same options, until no user calls them.
+A command keeps its name and its options when a workflow does its job, as `wraiter.py read` and `wraiter.py rewrite` do.
 
 ## Rules that the owner set
 
 - The reader and the writer are the same kind of agent as the one that runs the tools: `claude -p` under Claude Code, and `codex exec` under Codex. `agents.py` picks it.
-- The default model is Opus for Claude and Sol for Codex. Do not use a frontier model that costs more, such as Claude Fable.
+- A text of wraiter names no model product. It names a model tier (low, medium, high, max) or an effort level (low, medium, high, xhigh, max). Only `DRIVERS` in `agents.py` changes them into the models and the effort settings of an agent.
+- The default is the tier high and the level high. A call runs above high only when a user raises `WRAITER_MAX_MODEL` or `WRAITER_MAX_EFFORT` on purpose.
 - A model call that fails or gives no answer stops the tool. A component does not go on with an empty result, and the cache does not keep such a call.
 
 ## pipe.py
@@ -102,15 +105,21 @@ Workflows take options only for what to read and where to write, for example the
 | Variable | Use | Default |
 |---|---|---|
 | `WRAITER_AGENT` | `claude`, `codex` or `auto` | `auto` |
-| `WRAITER_READER_MODEL` | the model of `read`, `read-whole`, `reread` and `judge-links` | the default of `agents.py` |
-| `WRAITER_WRITER_MODEL` | the model of `propose` and `answer` | the default of `agents.py` |
+| `WRAITER_MODEL` | the model tier of each call: `low`, `medium`, `high` or `max`, or a model name | `high` |
+| `WRAITER_READER_MODEL` | the tier or model of `read`, `read-whole`, `reread` and `judge-links`, over `WRAITER_MODEL` | `WRAITER_MODEL` |
+| `WRAITER_WRITER_MODEL` | the tier or model of `propose` and `answer`, over `WRAITER_MODEL` | `WRAITER_MODEL` |
+| `WRAITER_MAX_MODEL` | the highest tier that a call can use. A higher tier, or a model of a higher tier, becomes the model of this tier. | `high` |
 | `WRAITER_ROUNDS` | how many times `rewrite` writes one block, at most | `2` |
 | `WRAITER_MAX_GROWTH` | how much longer than its block a proposal can be, as a factor | no limit |
-| `WRAITER_EFFORT` | the effort of the model calls | `high` |
-| `WRAITER_CACHE` | the directory of the cache | no cache |
+| `WRAITER_EFFORT` | the effort level of the model calls: `low`, `medium`, `high`, `xhigh` or `max` | `high` |
+| `WRAITER_MAX_EFFORT` | the highest effort level that a call can use | `high` |
+| `WRAITER_MAX_CALLS` | the most model calls that one process can make. Past it, the call fails, and the tool stops. | no limit |
+| `WRAITER_CACHE` | the directory of the cache. The answer to the same call (agent, model, effort, prompts) comes from it, with no model call. | no cache; `bench/run.py` uses `TMPDIR/wraiter-bench-cache` |
 | `TMPDIR` | the directory where each model call gets its empty working directory and its prompt file | none: the tools stop if it is not set |
 
 The options of the commands of today, such as `--reader-model`, set these variables.
+
+`agents.run` applies the caps, the call limit and the cache, and each tool of wraiter calls a model through it. So these settings hold for the scripts of today too.
 
 ## The bench
 
@@ -140,13 +149,26 @@ The first fixtures, one for each kind:
 | Code next to the text | "This program prints the sum", with the program in the code block just below. | not stumble on "this program" |
 | A signature and its text | A `<dt>` with a signature, and a `<dd>` that says what it does. | not stumble on the signature |
 
-## The order of the work
+## The cost of the measure
 
-1. Make the bench, and run it with the commands of today. Until the workflows exist, `bench/run.py` maps each workflow name to the command that the workflow will replace. This gives the numbers to compare with.
-2. Make `pipe.py` and the record.
-3. Move one component at a time out of the scripts: the parsers first, then `attach-code` and `attach-links`, then `read`, then the others. After each move, the bench must give the same numbers.
-4. Write the workflows, and make the commands of today call them.
-5. Add the cache.
+The model calls cost money, so the bench and the reads of the docs are kept small.
+
+- The bench runs on the model tier low and the effort level high by default. It shows if a change breaks the reading, and a low tier shows that at a low cost. A result on another tier is a different measure: give the tier with each result.
+- The bench keeps each answer in its cache. A run after a change that does not change a prompt, a model or a component that calls a model makes no model call. A change to a prompt pays only for the calls whose prompt changed. The old side of a comparison is paid once.
+- Run the bench for a change to a prompt, to a model setting, or to a component that calls a model. A change to other code runs it from the cache. A change to a text of the docs does not run it.
+- Read a long text of the docs with wraiter before it is published, and not after each edit.
+
+## Change without churn
+
+A module that works stays as it is. A design settles one module at a time, and a new design does not overwrite an old one.
+
+- **A new design is a new module.** To do the job of a module in another way, write a new module next to it, and a new workflow that uses the new module. Do not change the old module to make it the new one.
+- **The bench compares them.** Run the old workflow and the new workflow on the same fixtures. A command moves to the new workflow only when the bench shows that it is at least as good, and the commit message gives both results.
+- **A replaced module goes to `archive/`.** No module is deleted. `archive/` keeps it as it was, with only the change that it needs to run from there, for example its import path. The bench can run it, so that a later design can be compared with it too. `bench/run.py read-archived` runs the archived `wraiter.py read`.
+- **Shared parts are the exception, and they need care.** A prompt or a helper that several modules use changes them all. A change to such a part is a change to each module that uses it: run the bench of each of their workflows before and after it.
+- **The scripts of today stay.** `reading_compiler.py`, `confusion_pass.py`, `coined_terms.py` and `link_targets.py` work, and they stay as they are. A workflow that does one of their jobs is new work, next to them. It is compared with the script before a command uses it.
+
+The first move of this design broke this rule: the code of `wraiter.py read` and `wraiter.py rewrite` was moved into components, and the old code was only in the history of git. It is now in `archive/wraiter.py`.
 
 ## Rules for a change
 

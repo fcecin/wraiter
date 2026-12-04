@@ -59,8 +59,8 @@ def main() -> int:
     ap.add_argument("--text", action="append", default=[], help="a text that goes before the diff")
     ap.add_argument("--agent", choices=agents.AGENTS, default="auto",
                     help="claude or codex: the same kind as the agent that runs the tool (auto)")
-    ap.add_argument("--model", help="the default is Opus for claude and Sol for codex")
-    ap.add_argument("--effort", default="high")
+    ap.add_argument("--model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
+    ap.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
     ap.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS,
                     help="what the reader knows before it reads: the language of the project and the domain of its code")
     a = ap.parse_args()

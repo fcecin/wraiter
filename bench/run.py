@@ -14,7 +14,9 @@ empty "any" matches each blocking stumble of the block, and an empty "block" eac
 
 The script prints, for each fixture and in total, how many of the stumbles of `must.jsonl`
 the reader found (the recall), and how many lines of `must-not.jsonl` it matched (the false
-stumbles). Set TMPDIR to a directory that you own.
+stumbles). Set TMPDIR to a directory that you own. The bench keeps the answers of the model in
+WRAITER_CACHE, or in TMPDIR/wraiter-bench-cache, so a run where no prompt changed costs no
+model call. It runs the model tier low and the effort level high (WRAITER_MODEL and WRAITER_EFFORT set others).
 """
 import json
 import os
@@ -28,10 +30,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 READER_KNOWS = "programming, and the design of software and of the tools that run it"
 
-# Until the workflows exist, each workflow name runs the command that it will replace.
+# Each name runs a command. A workflow and its archived form can run on the same fixtures.
 COMMANDS = {
     "read": lambda src, out: [sys.executable, str(ROOT / "wraiter.py"), "read", "--in", str(src),
-                              "--out", str(out), "--reader-knows", READER_KNOWS],
+                              "--out", str(out), "--reader-knows", READER_KNOWS, "--effort", os.environ["WRAITER_EFFORT"]],
+    # The archived form of the same command, to compare with (see DEVELOPING.md).
+    "read-archived": lambda src, out: [sys.executable, str(ROOT / "archive" / "wraiter.py"), "read",
+                                       "--in", str(src), "--out", str(out), "--reader-knows", READER_KNOWS,
+                                       "--effort", os.environ["WRAITER_EFFORT"]],
 }
 STUMBLE = re.compile(r'^- \[(\w+), ([\w-]*)\] "(.*?)": (.*)$')
 
@@ -79,6 +85,13 @@ def main():
     if not os.environ.get("TMPDIR"):
         print("set TMPDIR to a directory that you own", file=sys.stderr)
         return 2
+    # The model tier low and the effort level high by default: the bench shows if a change
+    # breaks the reading, and a low tier shows that at a low cost. WRAITER_MODEL and
+    # WRAITER_EFFORT set others.
+    os.environ.setdefault("WRAITER_MODEL", "low")
+    os.environ.setdefault("WRAITER_EFFORT", "high")
+    # A cache by default: a fixture whose prompt did not change costs no model call.
+    os.environ.setdefault("WRAITER_CACHE", os.path.join(os.environ["TMPDIR"], "wraiter-bench-cache"))
     work = pathlib.Path(tempfile.mkdtemp(prefix="bench-", dir=os.environ["TMPDIR"]))
     total_found = total_must = total_false = 0
     for fx in sorted(p for p in FIXTURES.iterdir() if p.is_dir()):

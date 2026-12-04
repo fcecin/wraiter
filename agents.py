@@ -5,18 +5,45 @@ Under Claude Code, each call is `claude -p`. Under Codex, each call is `codex ex
 has no tools that change files, no settings of the machine and no saved session, and it runs
 in an empty directory, so that it knows only its prompt.
 
-The default model is Opus for Claude and Sol for Codex. A frontier model that costs more,
-such as Claude Fable, is not worth its cost here: the reader needs care, and these models
-give it.
+The tools of wraiter set two knobs that name no product: the model tier (low, medium, high,
+max) and the effort level (low, medium, high, xhigh, max). The driver of each agent, in
+DRIVERS, changes a tier into a model of that agent, and a level into the effort setting of
+that agent. Only DRIVERS names models. To use other models, change DRIVERS.
+
+The default is the tier high and the level high. WRAITER_MAX_MODEL and WRAITER_MAX_EFFORT cap
+the two knobs, and both caps are high by default, so a call runs above high only when a user
+raises a cap on purpose.
 """
+import hashlib
+import json
 import os
 import subprocess
 import tempfile
-
-DEFAULT_MODELS = {"claude": "claude-opus-5-5", "codex": "gpt-6.2-sol"}
-
+import threading
 
 AGENTS = ("auto", "claude", "codex")
+
+# The two knobs, from the lowest to the highest.
+TIERS = ("low", "medium", "high", "max")
+LEVELS = ("low", "medium", "high", "xhigh", "max")
+DEFAULT_TIER = DEFAULT_MAX_TIER = "high"
+DEFAULT_LEVEL = DEFAULT_MAX_LEVEL = "high"
+
+# The driver of each agent: its model for each tier, and its effort setting for each level.
+DRIVERS = {
+    "claude": {
+        "models": {"low": "claude-haiku-5-5", "medium": "claude-sonnet-5-5", "high": "claude-opus-5-5",
+                   "max": "claude-fable-5-2"},
+        "efforts": {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max"},
+    },
+    "codex": {
+        "models": {"low": "gpt-6-luna", "medium": "gpt-6.1-terra", "high": "gpt-6.2-sol", "max": "gpt-6.2-astra"},
+        "efforts": {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max"},
+    },
+}
+
+_calls = 0
+_calls_lock = threading.Lock()
 
 
 class AgentError(RuntimeError):
@@ -32,14 +59,77 @@ def detect():
     return "claude"
 
 
+def capped(value, order, cap):
+    """`value`, lowered to `cap` when both are in `order` and `value` is above `cap`."""
+    if value in order and cap in order and order.index(value) > order.index(cap):
+        return cap
+    return value
+
+
 def resolve(agent, model):
-    """The agent and the model to use, from the options (`auto` and none pick the defaults)."""
+    """The agent and the model to use.
+
+    `auto` or no agent picks the agent that runs the tool. The model is `model` if it is
+    given (for example by --reader-model), else WRAITER_MODEL, else the tier high. A tier
+    becomes the model of that tier in the driver of the agent, after WRAITER_MAX_MODEL caps
+    it. A model of the driver is capped as its tier is. Another model name is used as it is.
+    """
     agent = detect() if agent in (None, "auto") else agent
-    return agent, model or DEFAULT_MODELS[agent]
+    models = DRIVERS[agent]["models"]
+    model = model or os.environ.get("WRAITER_MODEL") or DEFAULT_TIER
+    tier = model if model in models else next((t for t, m in models.items() if m == model), None)
+    if tier is None:
+        return agent, model
+    return agent, models[capped(tier, TIERS, os.environ.get("WRAITER_MAX_MODEL") or DEFAULT_MAX_TIER)]
+
+
+def effort_of(agent, level):
+    """The effort setting of the agent for `level`, after WRAITER_MAX_EFFORT caps it."""
+    if level not in LEVELS:
+        raise AgentError(f"the effort is {level!r}: it must be one of {', '.join(LEVELS)}")
+    level = capped(level, LEVELS, os.environ.get("WRAITER_MAX_EFFORT") or DEFAULT_MAX_LEVEL)
+    return DRIVERS[agent]["efforts"][level]
+
+
+def count_call():
+    """Counts the model calls of this process, and stops it past WRAITER_MAX_CALLS."""
+    global _calls
+    limit = os.environ.get("WRAITER_MAX_CALLS")
+    with _calls_lock:
+        if limit and _calls >= int(limit):
+            raise AgentError(f"this run reached WRAITER_MAX_CALLS, {limit} model calls")
+        _calls += 1
 
 
 def run(agent, system, prompt, model, effort, workdir):
-    """One call of the agent. Returns its last message as text, or raises AgentError."""
+    """One call of the agent. Returns its last message as text, or raises AgentError.
+
+    `effort` is a level of LEVELS. Each tool of wraiter calls the agent through this
+    function, so the settings here hold for all of them: WRAITER_MAX_EFFORT caps the level,
+    WRAITER_MAX_CALLS caps the calls of one process, and with WRAITER_CACHE each answer is
+    kept in that directory and given again for the same call. A call that fails is not kept.
+    """
+    effort = effort_of(agent, effort)
+    cache = os.environ.get("WRAITER_CACHE")
+    path = None
+    if cache:
+        key = hashlib.sha256(json.dumps([agent, model, effort, system, prompt]).encode()).hexdigest()
+        path = os.path.join(cache, key + ".txt")
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                return f.read()
+    count_call()
+    answer = _run(agent, system, prompt, model, effort, workdir)
+    if path:
+        os.makedirs(cache, exist_ok=True)
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            f.write(answer)
+        os.replace(path + ".tmp", path)
+    return answer
+
+
+def _run(agent, system, prompt, model, effort, workdir):
+    """One call of the agent, with no cache."""
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     if agent == "claude":
         cmd = ["claude", "-p", "--tools", "", "--setting-sources", "", "--strict-mcp-config",

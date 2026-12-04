@@ -3,10 +3,9 @@
 - pipeline(first, *stages): connects the stages in order (see DEVELOPING.md).
 - cli(run): makes a command of a component: JSON Lines in on stdin, out on stdout.
 - workdir(): the directory of this run, in TMPDIR, for the model calls.
-- ask(system, prompt, role): one model call of the reader or the writer, with the cache.
+- ask(system, prompt, role): one model call of the reader or the writer.
 """
 import functools
-import hashlib
 import json
 import os
 import sys
@@ -51,25 +50,10 @@ def ask(system, prompt, role):
     """One model call of `role` ("reader" or "writer"). Returns its JSON object.
 
     The agent and the model come from WRAITER_AGENT and WRAITER_READER_MODEL or
-    WRAITER_WRITER_MODEL, and the effort from WRAITER_EFFORT. With WRAITER_CACHE, the answer
-    is kept in that directory, with a key from all the inputs of the call. A call that fails
-    raises agents.AgentError, and the cache does not keep it.
+    WRAITER_WRITER_MODEL, and the effort from WRAITER_EFFORT. agents.run caps the effort,
+    counts the calls, and keeps the cache (see DEVELOPING.md). A call that fails raises
+    agents.AgentError.
     """
     agent, model = agents.resolve(setting("WRAITER_AGENT", "auto"),
                                   setting(f"WRAITER_{role.upper()}_MODEL"))
-    effort = setting("WRAITER_EFFORT", "high")
-    cache = setting("WRAITER_CACHE")
-    path = None
-    if cache:
-        key = hashlib.sha256(json.dumps([agent, model, effort, system, prompt]).encode()).hexdigest()
-        path = os.path.join(cache, key + ".json")
-        if os.path.exists(path):
-            with open(path, encoding="utf-8") as f:
-                return json.load(f)
-    result = ask_agent(system, prompt, model, effort, workdir(), agent)
-    if path:
-        os.makedirs(cache, exist_ok=True)
-        with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(result, f, ensure_ascii=False)
-        os.replace(path + ".tmp", path)
-    return result
+    return ask_agent(system, prompt, model, setting("WRAITER_EFFORT", "high"), workdir(), agent)

@@ -59,9 +59,9 @@ def main():
     r.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
     r.add_argument("--agent", choices=agents.AGENTS, default="auto",
                    help="claude or codex: the same kind as the agent that runs the tool (auto)")
-    r.add_argument("--reader-model", help="the default is Opus for claude and Sol for codex")
-    r.add_argument("--writer-model", help="the default is Opus for claude and Sol for codex")
-    r.add_argument("--effort", default="high")
+    r.add_argument("--reader-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
+    r.add_argument("--writer-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
+    r.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
     r.add_argument("--rounds", type=int, default=2, help="the rewrites of one block, at most")
     r.add_argument("--repo", help="a local clone that has the commits of the code links, so that the reader and the writer see the lines that each link opens")
     d = sub.add_parser("read", help="only the reader: list each stumble of a text or an HTML page")
@@ -70,8 +70,8 @@ def main():
     d.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
     d.add_argument("--agent", choices=agents.AGENTS, default="auto",
                    help="claude or codex: the same kind as the agent that runs the tool (auto)")
-    d.add_argument("--reader-model", help="the default is Opus for claude and Sol for codex")
-    d.add_argument("--effort", default="high")
+    d.add_argument("--reader-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
+    d.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
     d.add_argument("--repo", help="a local clone that has the commits of the code links, so that the reader sees the lines that each link opens")
     a = ap.parse_args()
     settings = {"WRAITER_AGENT": a.agent, "WRAITER_READER_MODEL": a.reader_model,

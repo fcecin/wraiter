@@ -239,9 +239,9 @@ def main():
     ap.add_argument("--text", action="append", default=[])
     ap.add_argument("--agent", choices=agents.AGENTS, default="auto",
                     help="claude or codex: the same kind as the agent that runs the tool (auto)")
-    ap.add_argument("--reader-model", help="the default is Opus for claude and Sol for codex")
-    ap.add_argument("--writer-model", help="the default is Opus for claude and Sol for codex")
-    ap.add_argument("--effort", default="high")
+    ap.add_argument("--reader-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
+    ap.add_argument("--writer-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
+    ap.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--batch", type=int, default=15, help="the stumbles in each call of the writer")
