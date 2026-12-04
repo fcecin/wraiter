@@ -108,11 +108,11 @@ Workflows take options only for what to read and where to write, for example the
 | `WRAITER_MODEL` | the model tier of each call: `low`, `medium`, `high` or `max`, or a model name | `high` |
 | `WRAITER_READER_MODEL` | the tier or model of `read`, `read-whole`, `reread` and `judge-links`, over `WRAITER_MODEL` | `WRAITER_MODEL` |
 | `WRAITER_WRITER_MODEL` | the tier or model of `propose` and `answer`, over `WRAITER_MODEL` | `WRAITER_MODEL` |
-| `WRAITER_MAX_MODEL` | the highest tier that a call can use. A higher tier, or a model of a higher tier, becomes the model of this tier. | `high` |
+| `WRAITER_MAX_MODEL` | the highest tier that a call can use. A higher tier, or a model of a higher tier, becomes the model of this tier. A model name that `DRIVERS` does not list counts as the tier `max`. A value that is not a tier stops the call. | `high` |
 | `WRAITER_ROUNDS` | how many times `rewrite` writes one block, at most | `2` |
 | `WRAITER_MAX_GROWTH` | how much longer than its block a proposal can be, as a factor | no limit |
 | `WRAITER_EFFORT` | the effort level of the model calls: `low`, `medium`, `high`, `xhigh` or `max` | `high` |
-| `WRAITER_MAX_EFFORT` | the highest effort level that a call can use | `high` |
+| `WRAITER_MAX_EFFORT` | the highest effort level that a call can use. A value that is not a level stops the call. | `high` |
 | `WRAITER_MAX_CALLS` | the most model calls that one process can make. Past it, the call fails, and the tool stops. | no limit |
 | `WRAITER_CACHE` | the directory of the cache. The answer to the same call (agent, model, effort, prompts) comes from it, with no model call. | no cache; `bench/run.py` uses `TMPDIR/wraiter-bench-cache` |
 | `TMPDIR` | the directory where each model call gets its empty working directory and its prompt file | none: the tools stop if it is not set |

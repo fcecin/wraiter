@@ -59,9 +59,15 @@ def detect():
     return "claude"
 
 
-def capped(value, order, cap):
-    """`value`, lowered to `cap` when both are in `order` and `value` is above `cap`."""
-    if value in order and cap in order and order.index(value) > order.index(cap):
+def capped(value, order, cap, name):
+    """`value`, lowered to `cap` when it is above `cap` in `order`.
+
+    A cap that is not in `order` raises AgentError, because a cap that cannot be read
+    cannot hold the cost.
+    """
+    if cap not in order:
+        raise AgentError(f"{name} is {cap!r}: it must be one of {', '.join(order)}")
+    if value in order and order.index(value) > order.index(cap):
         return cap
     return value
 
@@ -72,22 +78,30 @@ def resolve(agent, model):
     `auto` or no agent picks the agent that runs the tool. The model is `model` if it is
     given (for example by --reader-model), else WRAITER_MODEL, else the tier high. A tier
     becomes the model of that tier in the driver of the agent, after WRAITER_MAX_MODEL caps
-    it. A model of the driver is capped as its tier is. Another model name is used as it is.
+    it. A model of the driver is capped as its tier is. A model name that the driver does
+    not list has no known tier, so it counts as the tier max: it runs only when
+    WRAITER_MAX_MODEL is max, and else raises AgentError.
     """
     agent = detect() if agent in (None, "auto") else agent
     models = DRIVERS[agent]["models"]
     model = model or os.environ.get("WRAITER_MODEL") or DEFAULT_TIER
+    cap = os.environ.get("WRAITER_MAX_MODEL") or DEFAULT_MAX_TIER
     tier = model if model in models else next((t for t, m in models.items() if m == model), None)
     if tier is None:
+        if capped("max", TIERS, cap, "WRAITER_MAX_MODEL") != "max":
+            raise AgentError(f"the model {model!r} is not in the driver of {agent}, so it counts as the "
+                             f"tier max, and WRAITER_MAX_MODEL is {cap!r}. Use a tier, or set "
+                             f"WRAITER_MAX_MODEL=max.")
         return agent, model
-    return agent, models[capped(tier, TIERS, os.environ.get("WRAITER_MAX_MODEL") or DEFAULT_MAX_TIER)]
+    return agent, models[capped(tier, TIERS, cap, "WRAITER_MAX_MODEL")]
 
 
 def effort_of(agent, level):
     """The effort setting of the agent for `level`, after WRAITER_MAX_EFFORT caps it."""
     if level not in LEVELS:
         raise AgentError(f"the effort is {level!r}: it must be one of {', '.join(LEVELS)}")
-    level = capped(level, LEVELS, os.environ.get("WRAITER_MAX_EFFORT") or DEFAULT_MAX_LEVEL)
+    level = capped(level, LEVELS, os.environ.get("WRAITER_MAX_EFFORT") or DEFAULT_MAX_LEVEL,
+                   "WRAITER_MAX_EFFORT")
     return DRIVERS[agent]["efforts"][level]
 
 
