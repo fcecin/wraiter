@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
 """A reader with no context reads a change as a reviewer does, and lists the words that confuse it.
 
-The reader is one `claude -p` call with no tools, no settings and no saved session, so it
-does not know the words that the author of the change made up. It gets the PR text, the
+The reader is one call of the same kind of agent as the one that runs the tool (`claude -p`
+or `codex exec`, see agents.py), with no settings and no saved session, so it does not know
+the words that the author of the change made up. It gets the PR text, the
 commit message and the diff, in that order, and lists each phrase in the text for a person
 (PR text, commit message, comments, doc comments, test and suite names, log text, error
 text, Markdown) that a person could not place.
 
 Usage:
   confusion_pass.py --repo REPO --base BASE --head HEAD --out OUT.md
-                    [--text FILE ...] [--reader-knows TEXT] [--model MODEL] [--effort EFFORT]
+                    [--text FILE ...] [--reader-knows TEXT] [--agent claude|codex]
+                    [--model MODEL] [--effort EFFORT]
 
 Each --text file goes in before the diff, in the order given (PR text first, then the
-commit message). Writes the list to OUT.md, and the claude stderr to OUT.md.err. Set
-TMPDIR to a directory that you own: the tool writes its prompt there.
+commit message). Writes the list to OUT.md. Set TMPDIR to a directory that you own: the
+tool writes its prompt there.
 """
 import argparse
 import os
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agents  # noqa: E402
 
 DEFAULT_READER_KNOWS = "the language of the project and the general design of such a project"
 PERSONA = (
@@ -57,11 +62,14 @@ def main() -> int:
     ap.add_argument("--head", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--text", action="append", default=[], help="a text that goes before the diff")
-    ap.add_argument("--model", default="claude-opus-5-5")
+    ap.add_argument("--agent", choices=agents.AGENTS, default="auto",
+                    help="claude or codex: the same kind as the agent that runs the tool (auto)")
+    ap.add_argument("--model", help="the default is Opus for claude and Sol for codex")
     ap.add_argument("--effort", default="high")
     ap.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS,
                     help="what the reader knows before it reads, for example \"Nim, libp2p and the design of a messaging node\"")
     a = ap.parse_args()
+    a.agent, a.model = agents.resolve(a.agent, a.model)
 
     diff = subprocess.run(
         ["git", "-C", a.repo, "diff", "--no-color", f"{a.base}..{a.head}"],
@@ -83,18 +91,18 @@ def main() -> int:
         f.write(prompt)
         prompt_path = f.name
 
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-    cmd = [
-        "claude", "-p", "--tools", "", "--setting-sources", "", "--strict-mcp-config",
-        "--no-session-persistence", "--system-prompt", PERSONA.format(knows=a.reader_knows),
-        "--model", a.model, "--effort", a.effort,
-    ]
-    with open(prompt_path, encoding="utf-8") as fin, open(a.out, "w", encoding="utf-8") as fout, \
-            open(a.out + ".err", "w", encoding="utf-8") as ferr:
-        rc = subprocess.run(cmd, stdin=fin, stdout=fout, stderr=ferr, env=env).returncode
+    workdir = tempfile.mkdtemp(prefix="confusion-", dir=tmpdir)
+    answer = agents.run(a.agent, PERSONA.format(knows=a.reader_knows), prompt, a.model, a.effort, workdir)
+    with open(a.out, "w", encoding="utf-8") as fout:
+        fout.write(answer)
+    rc = 0 if answer.strip() else 1
     print(f"{a.out}: exit {rc}, prompt {len(prompt)} chars ({prompt_path})")
     return rc
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except agents.AgentError as e:
+        print(f"the agent failed, so nothing was read: {e}", file=sys.stderr)
+        sys.exit(3)

@@ -31,7 +31,8 @@ diff that the text describes), so that each new line stays true, and it keeps th
 each link byte for byte. The new text goes to the --out file, and a log of each change and its
 reason goes to a file with the same name and `.log.md` added.
 
-The calls have no tools, no settings and no saved session. Set TMPDIR to a directory that
+The calls start the same kind of agent as the one that runs the tool (`claude -p` under
+Claude Code, `codex exec` under Codex, see agents.py), with no settings and no saved session. Set TMPDIR to a directory that
 you own: the tool writes its prompts there.
 """
 import argparse
@@ -45,6 +46,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from reading_compiler import (  # noqa: E402
     DEFAULT_READER_KNOWS, READ_TASK, READER_SYSTEM, ask, fold)
+import agents  # noqa: E402
 from html_blocks import blocks_of_html  # noqa: E402
 from link_targets import pairs_of  # noqa: E402
 
@@ -210,7 +212,7 @@ def rewrite(a):
             result = ask(reader, READ_TASK.format(state=json.dumps(before, indent=1), kind=f"a {kind}",
                                                   where=where, text=current,
                                                   code=nearby_code(blocks, n) + link_view(current, a.repo)),
-                         a.reader_model, a.effort, workdir)
+                         a.reader_model, a.effort, workdir, a.agent)
             stumbles = blocking(result)
             print(f"{where}: round {rnd}, {len(stumbles)} blocking stumbles", file=sys.stderr, flush=True)
             if not stumbles or rnd == a.rounds:
@@ -219,7 +221,7 @@ def rewrite(a):
             answer = ask(writer, REWRITE_TASK.format(
                 context=context, text=text_now, block=current, state=json.dumps(before, indent=1),
                 links=link_view(current, a.repo) or "(none)",
-                stumbles=json.dumps(stumbles, indent=1)), a.writer_model, a.effort, workdir)
+                stumbles=json.dumps(stumbles, indent=1)), a.writer_model, a.effort, workdir, a.agent)
             new = answer.get("block", "").strip("\n")
             if not new or sorted(links(new)) != sorted(links(current)):
                 log.append({"where": where, "round": rnd, "kept": "the writer changed a link or gave no block",
@@ -282,7 +284,7 @@ def read(a):
         result = ask(reader, READ_TASK.format(state=json.dumps(state, indent=1), kind=f"a {kind}",
                                               where=where, text=body,
                                               code=nearby_code(blocks, n) + link_view(body, a.repo)),
-                     a.reader_model, a.effort, workdir)
+                     a.reader_model, a.effort, workdir, a.agent)
         stumbles = [st for snt in result.get("sentences", []) for st in snt.get("stumbles", [])]
         print(f"{where}: {len(blocking(result))} blocking, {len(stumbles)} in all", file=sys.stderr, flush=True)
         if stumbles:
@@ -311,8 +313,10 @@ def main():
     r.add_argument("--context", action="append", default=[],
                    help="a file of facts for the writer, for example the diff")
     r.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
-    r.add_argument("--reader-model", default="claude-sonnet-5-5")
-    r.add_argument("--writer-model", default="claude-opus-5-5")
+    r.add_argument("--agent", choices=agents.AGENTS, default="auto",
+                   help="claude or codex: the same kind as the agent that runs the tool (auto)")
+    r.add_argument("--reader-model", help="the default is Opus for claude and Sol for codex")
+    r.add_argument("--writer-model", help="the default is Opus for claude and Sol for codex")
     r.add_argument("--effort", default="high")
     r.add_argument("--rounds", type=int, default=2, help="the rewrites of one block, at most")
     r.add_argument("--repo", help="a local clone that has the commits of the code links, so that the reader and the writer see the lines that each link opens")
@@ -320,12 +324,22 @@ def main():
     d.add_argument("--in", dest="input", required=True)
     d.add_argument("--out", required=True)
     d.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
-    d.add_argument("--reader-model", default="claude-sonnet-5-5")
+    d.add_argument("--agent", choices=agents.AGENTS, default="auto",
+                   help="claude or codex: the same kind as the agent that runs the tool (auto)")
+    d.add_argument("--reader-model", help="the default is Opus for claude and Sol for codex")
     d.add_argument("--effort", default="high")
     d.add_argument("--repo", help="a local clone that has the commits of the code links, so that the reader sees the lines that each link opens")
     a = ap.parse_args()
+    agent = a.agent
+    a.agent, a.reader_model = agents.resolve(agent, a.reader_model)
+    if a.cmd == "rewrite":
+        a.agent, a.writer_model = agents.resolve(agent, a.writer_model)
     return rewrite(a) if a.cmd == "rewrite" else read(a)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except agents.AgentError as e:
+        print(f"the agent failed, so nothing was read: {e}", file=sys.stderr)
+        sys.exit(3)

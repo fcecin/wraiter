@@ -12,12 +12,12 @@ Links that it resolves:
 Both kinds need the commit in the clone at --repo. The tool does not check the owner or the
 repository name of a full link. A range (`#L<n>-L<m>`) or --context gives several lines.
 
-With --check, a model with no context (`claude -p` with no tools, no settings and no saved
-session) judges each pair of a link text and its lines. The tool then prints the links
+With --check, a model with no context (the same kind of agent as the one that runs the tool,
+`claude -p` or `codex exec`, see agents.py) judges each pair of a link text and its lines. The tool then prints the links
 whose text does not name what the lines show, and a count.
 
 Usage:
-  link_targets.py --repo REPO TEXT.md [--context N] [--check] [--model M]
+  link_targets.py --repo REPO TEXT.md [--context N] [--check] [--agent claude|codex] [--model M]
 """
 import argparse
 import json
@@ -25,6 +25,10 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agents  # noqa: E402
 
 JUDGE = """Each item below is a link of a text: the link text, then the line of code that the link opens.
 
@@ -74,7 +78,9 @@ def main():
     ap.add_argument("text")
     ap.add_argument("--context", type=int, default=0, help="lines to show after the target line")
     ap.add_argument("--check", action="store_true", help="have a model judge each pair of a link text and the lines that it opens")
-    ap.add_argument("--model", default="claude-opus-5-5")
+    ap.add_argument("--agent", choices=agents.AGENTS, default="auto",
+                    help="claude or codex: the same kind as the agent that runs the tool (auto)")
+    ap.add_argument("--model", help="the default is Opus for claude and Sol for codex")
     a = ap.parse_args()
     pairs = []
     body = open(a.text, encoding="utf-8").read()
@@ -101,11 +107,10 @@ def main():
             for line in lines:
                 print(f"      {line.rstrip()}")
     if a.check and pairs:
-        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        agent, model = agents.resolve(a.agent, a.model)
         prompt = JUDGE + json.dumps(pairs, indent=1)
-        out = subprocess.run(["claude", "-p", "--tools", "", "--setting-sources", "", "--strict-mcp-config",
-                              "--no-session-persistence", "--model", a.model],
-                             input=prompt, capture_output=True, text=True, env=env).stdout
+        workdir = tempfile.mkdtemp(prefix="links-", dir=os.environ.get("TMPDIR") or None)
+        out = agents.run(agent, "", prompt, model, "high", workdir)
         try:
             results = json.loads(out[out.find("{"):out.rfind("}") + 1])["links"]
         except (ValueError, KeyError):
@@ -123,4 +128,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except agents.AgentError as e:
+        print(f"the agent failed, so nothing was read: {e}", file=sys.stderr)
+        sys.exit(3)

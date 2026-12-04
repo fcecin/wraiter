@@ -19,12 +19,13 @@ is wrong with it. This tool makes each output the next input:
             A stumble is closed when the reader no longer stumbles. Else its new stumble
             goes back to step 3, for at most --rounds rounds.
 
-The reader and the writer have no tools, no settings and no saved session.
+The reader and the writer are calls of the same kind of agent as the one that runs the tool
+(`claude -p` or `codex exec`, see agents.py), with no settings and no saved session.
 
 Usage:
   reading_compiler.py --repo REPO --base BASE --head HEAD --out PREFIX
-                      [--text FILE ...] [--reader-knows TEXT] [--reader-model M]
-                      [--writer-model M] [--effort E] [--jobs N] [--rounds N]
+                      [--text FILE ...] [--reader-knows TEXT] [--agent claude|codex]
+                      [--reader-model M] [--writer-model M] [--effort E] [--jobs N] [--rounds N]
 
 Each --text file is read before the diff, in the order given (the PR text with its title
 on the first line, then the commit message). Writes PREFIX.md (one entry for each
@@ -43,6 +44,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from coined_terms import human_text  # noqa: E402
+import agents  # noqa: E402
 
 DEFAULT_READER_KNOWS = "the language of the project and the general design of such a project"
 
@@ -116,15 +118,10 @@ Answer with one JSON object and nothing else:
 """
 
 
-def ask(system, prompt, model, effort, workdir):
-    """One `claude -p` call with no tools, no settings and no saved session. Returns a JSON object."""
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-    cmd = ["claude", "-p", "--tools", "", "--setting-sources", "", "--strict-mcp-config",
-           "--no-session-persistence", "--system-prompt", system, "--model", model,
-           "--effort", effort]
+def ask(system, prompt, model, effort, workdir, agent="claude"):
+    """One call of the agent (see agents.py). Returns a JSON object."""
     for attempt in range(2):
-        out = subprocess.run(cmd, input=prompt, capture_output=True, text=True, env=env,
-                             cwd=workdir).stdout
+        out = agents.run(agent, system, prompt, model, effort, workdir)
         start, end = out.find("{"), out.rfind("}")
         if start != -1 and end > start:
             try:
@@ -132,7 +129,8 @@ def ask(system, prompt, model, effort, workdir):
             except json.JSONDecodeError:
                 pass
         prompt = prompt + "\n\nYour last answer was not one valid JSON object. Answer with the JSON object only."
-    return {"error": "no JSON", "raw": out[-2000:]}
+    # A reader that gives no answer must stop the run: an empty result would read as a clean text.
+    raise agents.AgentError(f"no JSON object in two answers: {out[-300:]}")
 
 
 def text_segments(paths):
@@ -226,7 +224,7 @@ def read_run(segs, state, a, workdir):
         before = copy.deepcopy(state)
         prompt = READ_TASK.format(state=json.dumps(state, indent=1), kind=seg["kind"],
                                   where=seg["where"], text=seg["text"], code=seg["code"])
-        result = ask(READER_SYSTEM.format(knows=a.reader_knows), prompt, a.reader_model, a.effort, workdir)
+        result = ask(READER_SYSTEM.format(knows=a.reader_knows), prompt, a.reader_model, a.effort, workdir, a.agent)
         fold(state, result, seg["where"])
         rows.append((seg, before, result))
     return rows
@@ -239,8 +237,10 @@ def main():
     ap.add_argument("--head", required=True)
     ap.add_argument("--out", required=True, help="the prefix of the .md and .json outputs")
     ap.add_argument("--text", action="append", default=[])
-    ap.add_argument("--reader-model", default="claude-sonnet-5-5")
-    ap.add_argument("--writer-model", default="claude-opus-5-5")
+    ap.add_argument("--agent", choices=agents.AGENTS, default="auto",
+                    help="claude or codex: the same kind as the agent that runs the tool (auto)")
+    ap.add_argument("--reader-model", help="the default is Opus for claude and Sol for codex")
+    ap.add_argument("--writer-model", help="the default is Opus for claude and Sol for codex")
     ap.add_argument("--effort", default="high")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--rounds", type=int, default=2)
@@ -251,6 +251,9 @@ def main():
     ap.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS,
                     help="what the reader knows before it reads, for example \"Nim, libp2p and the design of a messaging node\"")
     a = ap.parse_args()
+    agent = a.agent
+    a.agent, a.reader_model = agents.resolve(agent, a.reader_model)
+    a.agent, a.writer_model = agents.resolve(agent, a.writer_model)
     tmp = os.environ.get("TMPDIR")
     if not tmp:
         print("set TMPDIR to a directory that you own: the tool writes its prompts there", file=sys.stderr)
@@ -310,7 +313,7 @@ def main():
             return ask(WRITER_SYSTEM.format(knows=a.reader_knows),
                        ANSWER_TASK.format(texts=texts, diff=diff, stumbles=listing,
                                           style=f"\nThe style rules of the project: {a.style}\n" if a.style else ""),
-                       a.writer_model, a.effort, workdir).get("answers", [])
+                       a.writer_model, a.effort, workdir, a.agent).get("answers", [])
 
         answer_of = {}
         with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
@@ -326,7 +329,7 @@ def main():
             prompt = REREAD_TASK.format(state=json.dumps(s["state"], indent=1), where=s["where"],
                                         phrase=s["phrase"], kind=s["kind"], question=s["question"],
                                         offer=offer)
-            return sid, ans, ask(READER_SYSTEM.format(knows=a.reader_knows), prompt, a.reader_model, a.effort, workdir)
+            return sid, ans, ask(READER_SYSTEM.format(knows=a.reader_knows), prompt, a.reader_model, a.effort, workdir, a.agent)
 
         still = []
         with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
@@ -377,4 +380,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except agents.AgentError as e:
+        print(f"the agent failed, so nothing was read: {e}", file=sys.stderr)
+        sys.exit(3)
