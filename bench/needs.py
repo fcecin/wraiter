@@ -5,6 +5,7 @@ A fixture is a directory with:
 - `source.md`: a draft, made up for the bench;
 - `facts.md`: the facts of its subject;
 - `knows`: what the reader knows;
+- `read-before.md`, if the reader read a text before this one (for example a README);
 - `FORM.json` for each form that the fixture judges the draft as (a name of forms/):
   {"retract": [WORDS, ...], "keep": [WORDS, ...], "gaps": [[WORD, ...], ...]}.
 
@@ -68,6 +69,8 @@ def main():
             cmd = [sys.executable, *command, "--in", str(fx / "source.md"),
                    "--out", str(out), "--form", form, "--facts", str(fx / "facts.md"),
                    "--reader-knows", (fx / "knows").read_text().strip(), "--effort", os.environ["WRAITER_EFFORT"]]
+            if (fx / "read-before.md").exists():
+                cmd += ["--read-before", str(fx / "read-before.md")]
             done = subprocess.run(cmd, capture_output=True, text=True)
             if done.returncode != 0:
                 print(f"{fx.name} {form}: the command failed: {done.stderr.strip()[-300:]}", file=sys.stderr)

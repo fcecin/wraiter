@@ -49,13 +49,25 @@ def form(name):
         return json.load(f)
 
 
-def run(records, form_name, knows, facts, goal=None):
+READ_BEFORE = """
+
+===== the texts that the reader read before this text =====
+{texts}
+
+The reader knows what these texts tell. A fact that they tell is not a need of this text, unless this form must give it again: a reference item must be complete on its own."""
+
+
+def run(records, form_name, knows, facts, goal=None, read_before=()):
     records = list(records)
     profile = form(form_name)
     scope = "\n".join(r["text"] for r in records if r["kind"] in ("title", "heading")) or "(no headings)"
     text = "\n\n".join(f"----- {os.path.basename(p)} -----\n{open(p, encoding='utf-8').read()}" for p in facts)
-    answer = ask(SYSTEM, TASK.format(**{**profile, "goal": goal or profile["goal"]}, knows=knows,
-                                     scope=scope, facts=text), "judge")
+    task = TASK.format(**{**profile, "goal": goal or profile["goal"]}, knows=knows, scope=scope, facts=text)
+    if read_before:
+        from components.restatements import text_of
+        task = task.replace("\n\nList the needs of this reader", READ_BEFORE.format(texts="\n\n".join(
+            f"----- {os.path.basename(p)} -----\n{text_of(p)}" for p in read_before)) + "\n\nList the needs of this reader", 1)
+    answer = ask(SYSTEM, task, "judge")
     needs = answer.get("needs", [])
     print(f"needs: {len(needs)} for the form {form_name}", file=sys.stderr, flush=True)
     for r in records:

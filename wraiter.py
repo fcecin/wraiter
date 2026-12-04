@@ -42,7 +42,9 @@ serves. The sentences that serve no need are removed in the --out file. A report
 needs, the need of each sentence and the needs that no sentence serves (the gaps) goes to a
 file with the same name and `.needs.md` added. For an HTML page, `needs` writes only that
 report, and does not change the page. --reader-wants sets another goal than the
-goal of the form.
+goal of the form. Each --read-before text is a text that the reader read before this one:
+its facts are not needs, and a sentence that tells one of them again, in any words, is
+removed (a reference keeps it, because each item must be complete).
 
 The calls start the same kind of agent as the one that runs the tool (`claude -p` under
 Claude Code, `codex exec` under Codex, see agents.py), with no settings and no saved session. Set TMPDIR to a directory that
@@ -97,6 +99,8 @@ def main():
                    help="a file of facts of the subject, for example a spec, the code or the diff")
     n.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
     n.add_argument("--reader-wants", help="the goal of the reader, if not the goal of the form")
+    n.add_argument("--read-before", action="append", default=[],
+                   help="a text that the reader read before this one, for example the README: its facts are not needs, and a sentence that tells them again is removed")
     n.add_argument("--agent", choices=agents.AGENTS, default="auto",
                    help="claude or codex: the same kind as the agent that runs the tool (auto)")
     n.add_argument("--judge-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
@@ -115,9 +119,9 @@ def main():
         records = rewrite_workflow.run(a.input, a.out, a.reader_knows, a.context, a.repo)
     elif a.cmd == "needs" and a.input.endswith(".html"):
         records = needs_check_workflow.run(a.input, a.out + ".needs.md", a.form, a.reader_knows, a.facts,
-                                           a.reader_wants)
+                                           a.reader_wants, a.read_before)
     elif a.cmd == "needs":
-        records = needs_workflow.run(a.input, a.out, a.form, a.reader_knows, a.facts, a.reader_wants)
+        records = needs_workflow.run(a.input, a.out, a.form, a.reader_knows, a.facts, a.reader_wants, a.read_before)
     else:
         records = read_workflow.run(a.input, a.out, a.reader_knows, a.repo)
     for _ in records:
