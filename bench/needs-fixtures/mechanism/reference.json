@@ -1,0 +1,1 @@
+{"retract": [], "keep": ["reopen()", "fails with `NotFound`"], "gaps": [], "absent": ["keeps the flags in a field"], "present": ["reopen()", "`open()` fails with `NotFound` when the file does not exist and `CREATE` is not set."]}

@@ -1,0 +1,1 @@
+Here is a page of technical documentation. Read it as its reader would. Quote each sentence that no person who writes technical documentation would write, and say what such a person would write instead.

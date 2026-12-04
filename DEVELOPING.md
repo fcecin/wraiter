@@ -18,6 +18,19 @@ A judge of the text of another does not get it. The measure: with the premise, t
 
 So in wraiter the writer is never its own judge. Each judgment comes from a source that the writer cannot reach: a reader with no context, a model of the other vendor, the corrections of a person, the facts of the code, a compiler that runs what a reader wrote from the text. A component whose only check is the opinion of a model of the same kind as the writer is not done.
 
+## The unlock test
+
+The owner sees a defect in a text at once, and names it in a few words. Each such complaint is a symptom of one rule that a person holds and that a model also knows, because a model has read more human text than any person. A good prompt is the question that unlocks that knowledge. It is not a list of the symptoms.
+
+The method, which each change of a prompt follows:
+
+1. Each complaint of the owner about a text becomes a case: the whole page as it was, and the exact words that the owner complained about.
+2. The test gives a fresh model (with no context, and of each vendor) the prompt that is the best guess at the unlock, and the whole page. It does not spoil the case: no word of the complaint and no hint of it goes into the prompt or the page.
+3. The measure is whether the model catches the words of the complaint. The judge of that is a model more potent than the tested model: the tested models run at a low tier, and the judge runs at the tier high. Only the judge gets the complaint, and it says if the answer flagged those words.
+4. Each new complaint adds a case, and the test runs again on all the cases. A prompt that catches more cases, with no list of symptoms in it, is a better guess at the rule.
+
+`bench/unlock.py` runs this test on `bench/unlock/cases.jsonl`.
+
 ## The design
 
 wraiter has two kinds of parts: components and workflows.
@@ -87,6 +100,7 @@ The stages pass records as JSON Lines: one JSON object on each line. A record is
 | `apply-html` | Removes the retracted sentences from the source of an HTML page, with their inline markup, and the elements left empty. | no | in `components/` |
 | `phrasing` | Finds each phrase that a person of the field would not write, and gives the words of the field. Its judge is a model of the other vendor. | model | in `components/` |
 | `rephrase-html` | Puts the words of `phrasing` in place of each phrase in the source of an HTML page. | no | in `components/` |
+| `trim` | Cuts the parts of a kept sentence that serve none of its needs (a mechanism behind an effect that the reader sees, a repeat, a filler), with no new fact. | model | in `components/` |
 | `retract` | Removes each sentence that serves no need, and writes its block again. | no | in `components/` |
 | `needs-report` | Writes the needs, the need of each sentence and the gaps for a person. | no | in `components/` |
 | `apply` | Writes the source again with the current text of each block: the last proposal that `limit` did not refuse, else the old text. | no | in `components/` |
@@ -102,7 +116,7 @@ A component has a `run(records, **options)` function, which is a generator of re
 | `pr-check` | `parse-change`, `detect-coined`, `walk` (with `read` and `select`), the rounds of `answer` and `reread`, `report` | planned; `reading_compiler.py` does this job today |
 | `confusion` | `parse-change`, `read-whole`, `report` | planned; `confusion_pass.py` does this job today |
 | `coined` | `parse-change`, `detect-coined`, `report` | planned; `coined_terms.py` does this job today |
-| `needs` | `parse`, `sentences`, `needs`, `map-needs`, `orphans`, `restatements`, `unrestate`, `retract`, `recheck-cuts`, `retract`, `apply`, `needs-report` |
+| `needs` | `parse`, `sentences`, `needs`, `map-needs`, `orphans`, `restatements`, `unrestate`, `retract`, `recheck-cuts`, `retract`, `trim`, `retract`, `apply`, `needs-report` |
 | `needs-html` | the same as `needs`, with `apply-html` in place of `apply` | in `workflows/`; `wraiter.py needs` runs it on an HTML page |
 | `phrasing-html` | `parse`, `sentences`, `phrasing`, `rephrase-html`, `phrasing-report` | in `workflows/`; `wraiter.py phrasing` runs it | in `workflows/`; `wraiter.py needs` runs it |
 | `needs-check` | `parse`, `sentences`, `needs`, `map-needs`, `orphans`, `restatements`, `unrestate`, `needs-report` | in `workflows/`; `wraiter.py needs` runs it on an HTML page |

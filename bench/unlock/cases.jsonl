@@ -1,0 +1,3 @@
+{"page": "store-after.html", "complaint": "The store keeps them", "match": ["keeps them"], "said": "nobody writes \"The store keeps them,\" in a tech docs"}
+{"page": "durability-before.html", "complaint": "The path of a change", "match": ["path of a change"], "said": "\"The path of a change\" -- how could we write a module that fights AI phrasing that no human actually writes"}
+{"page": "index-before.html", "read_before": "README.md", "complaint": "This is the design of Prevayler. The data is always in memory, so reads are as fast as the map. The disk holds only a log and snapshots, so logkv has no index and no compaction.", "match": ["design of Prevayler", "no index and no compaction"], "said": "this is just repeating the README with different wording"}

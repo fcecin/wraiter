@@ -8,12 +8,13 @@ real case of bench/cases/), N times (3 by default). A fixture or a case is a dir
 - `knows`: what the reader knows;
 - `read-before.*`, if the reader read a text before this one (for example a README);
 - `FORM.json` for each form that the text is judged as (a name of forms/):
-  {"retract": [WORDS, ...], "keep": [WORDS, ...], "gaps": [[WORD, ...], ...], "absent": [WORDS, ...]}.
+  {"retract": [WORDS, ...], "keep": [WORDS, ...], "gaps": [[WORD, ...], ...], "absent": [WORDS, ...], "present": [WORDS, ...]}.
 
 A "retract" entry passes when the sentence that has WORDS is retracted. A "keep" entry
 passes when the sentence that has WORDS stays. A "gaps" entry passes when a gap of the
 report has one of its words. An "absent" entry passes when the new text does not have WORDS,
-for example a word that points back to a cut sentence. The same draft under two forms tests that the judgment follows
+for example a word that points back to a cut sentence. A "present" entry passes when the new
+text has WORDS. The same draft under two forms tests that the judgment follows
 the form. A model gives another answer on each run, so each run is one sample, and the bench
 gives the part of all the checks that passed, against a target (0.9 by default, see
 bench/score.py). It exits with 1 under the target.
@@ -107,6 +108,10 @@ def main():
                 for w in want["keep"]:
                     row[1] += kept(w) is False
                     score.add(name, f"keep \"{w}\"", kept(w) is not False)
+                if want.get("present"):
+                    text = pathlib.Path(str(out)).read_text(encoding="utf-8") if pathlib.Path(str(out)).exists() else ""
+                    for w in want["present"]:
+                        score.add(name, f"present in the new text \"{w}\"", w in text)
                 if want.get("absent"):
                     text = pathlib.Path(str(out)).read_text(encoding="utf-8") if pathlib.Path(str(out)).exists() else ""
                     for w in want["absent"]:

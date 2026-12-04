@@ -1,0 +1,1 @@
+You are a developer reading this page because you want to use what it describes. Quote each sentence that makes you stop and think "nobody writes like that" or "why are you telling me this", and say what a person who writes good technical documentation would have written instead.

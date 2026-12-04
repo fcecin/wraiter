@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>logkv</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="top">
+  <span class="name">logkv</span>
+  <a class="here" href="index.html">Home</a>
+  <a href="tutorial.html">Tutorial</a>
+  <a href="guides.html">Guides</a>
+  <a href="durability.html">Durability</a>
+  <a href="file-format.html">File format</a>
+  <a href="reference/store.html">Reference</a>
+</nav>
+<main>
+
+<h1>logkv</h1>
+<p class="lead">A key-value store for C++20. It keeps an ordinary map in memory, and it makes the map persistent with an event log and snapshots.</p>
+
+<div class="caution"><p><span class="label">Experimental.</span> logkv is experimental software. Its file format and its API can change.</p></div>
+
+<h2 id="what">What logkv does</h2>
+<p>You choose the map type, for example <code>std::map</code>, <code>std::unordered_map</code> or <code>boost::unordered_flat_map</code>. A <code>logkv::Store</code> holds one map of that type. Your program reads the map directly, with no copy and no query language.</p>
+<p>When you change an entry with <code>update()</code> or <code>erase()</code>, the store writes an event to an events file. When you call <code>save()</code>, the store writes a snapshot of the whole map. Then it deletes the older snapshot and events files. When a store opens a directory, it loads the last snapshot and applies the events that came after it.</p>
+<p>This is the design of <a href="https://prevayler.org/">Prevayler</a>. The data is always in memory, so reads are as fast as the map. The disk holds only a log and snapshots, so logkv has no index and no compaction.</p>
+
+<h2 id="what-you-need">What you need</h2>
+<ul>
+  <li>A C++20 compiler.</li>
+  <li>The Boost headers.</li>
+  <li>The <a href="https://github.com/google/crc32c">crc32c</a> library. The CMake file of logkv gets it for you.</li>
+  <li>A POSIX system for the save mode <code>StoreSaveMode::forkSave</code>. The save mode is the argument of <code>save()</code>. In this mode, a child process writes the snapshot and deletes the old files. On Windows, <code>forkSave</code> does the same as <code>StoreSaveMode::asyncClear</code>. That mode writes the snapshot before <code>save()</code> returns, and another thread deletes the old files.</li>
+</ul>
+<p>logkv is a header-only library. Its CMake file makes the target <code>logkv</code>. The project below, <code>examples/cmake</code>, is a small application that uses logkv. It adds your checkout of logkv with <code>add_subdirectory</code>, and it links to the target <code>logkv</code>.</p>
+<p class="file">docs/examples/cmake/CMakeLists.txt</p>
+<!-- include: examples/cmake/CMakeLists.txt -->
+<pre><code>cmake_minimum_required(VERSION 3.14)
+project(app CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# LOGKV_DIR is the directory of your logkv checkout.
+add_subdirectory(${LOGKV_DIR} logkv)
+
+add_executable(app main.cpp)
+target_link_libraries(app PRIVATE logkv)</code></pre>
+<!-- /include -->
+
+<h2 id="first-look">A first look</h2>
+<p class="file">docs/examples/cmake/main.cpp</p>
+<!-- include: examples/cmake/main.cpp -->
+<pre><code>#include &lt;logkv/store.h&gt;
+
+#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;string&gt;
+
+int main() {
+  logkv::Store&lt;std::map, std::string, std::string&gt; store(
+    "data", logkv::StoreFlags::createDir);
+  store.update("built", "with cmake");
+  store.flush();
+  std::cout &lt;&lt; store["built"] &lt;&lt; "\n";
+}</code></pre>
+<!-- /include -->
+
+<h2 id="pages">The pages</h2>
+<div class="cards">
+  <a href="tutorial.html"><b>Tutorial</b><span>Make a store, change it, and load it again. See the files that it makes.</span></a>
+  <a href="guides.html"><b>Guides</b><span>Do one task: atomic groups, your own types, partial updates, a fork save, large values.</span></a>
+  <a href="durability.html"><b>Durability</b><span>What a reload finds after each call, and what <code>load()</code> does after a crash.</span></a>
+  <a href="file-format.html"><b>File format</b><span>The files in the data directory, byte by byte.</span></a>
+  <a href="reference/store.html"><b>Reference: store.h</b><span><code>Store</code>, its flags and its save modes.</span></a>
+  <a href="reference/serializer.html"><b>Reference: serializer.h</b><span>The contract that each key and value type obeys.</span></a>
+  <a href="reference/autoser.html"><b>Reference: autoser</b><span>The serializers that logkv supplies, and their byte formats.</span></a>
+  <a href="reference/bytes.html"><b>Reference: bytes.h, hex.h, crc.h</b><span>Byte arrays, hex conversion and checksums.</span></a>
+</div>
+
+<h2 id="tested">The code in these pages</h2>
+<p>Each code block and each output block in these pages is a file in <code>docs/examples/</code>. The script <code>docs/examples/check.sh</code> compiles and runs each example. It compares the output with the output that the page shows. It also makes sure that each block in a page is the same as its file. The test suite of logkv runs this script on Linux, macOS and Windows.</p>
+
+</main>
+<footer>logkv documentation</footer>
+</body>
+</html>

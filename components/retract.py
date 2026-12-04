@@ -36,10 +36,11 @@ def run(records):
         gone = [s for s in r.get("sentences", []) if "serves" in s and not s["serves"]]
         if r["kind"] not in ("paragraph", "list"):
             gone = []
-        if not gone:
+        mended = r["kind"] in ("paragraph", "list") and any("repaired" in x for x in r.get("sentences", []))
+        if not gone and not mended:
             r.pop("current", None)
             r.pop("retracted", None)
-        if gone:
+        if gone or mended:
             ids = {s["id"] for s in gone}
             parts = []
             for i, (mark, _) in enumerate(items(r)):

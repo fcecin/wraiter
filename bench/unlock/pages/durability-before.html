@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durability · logkv</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="top">
+  <span class="name">logkv</span>
+  <a href="index.html">Home</a>
+  <a href="tutorial.html">Tutorial</a>
+  <a href="guides.html">Guides</a>
+  <a class="here" href="durability.html">Durability</a>
+  <a href="file-format.html">File format</a>
+  <a href="reference/store.html">Reference</a>
+</nav>
+<main>
+
+<h1>Durability</h1>
+<p class="lead">This page tells where a change is after each call, what a reload finds, and what <code>load()</code> does with the files that a crash leaves.</p>
+
+<h2 id="path">The path of a change</h2>
+<p>A change goes through four places: the memory of the process, the events file in the cache of the operating system, the events file on the disk, and the snapshot file. In memory, the change is in the map and in the <em>buffer</em> of the store. The buffer holds the events that the store did not write to the events file yet. Each call in the table moves the change one step nearer to the disk.</p>
+<table>
+  <tr><th>After this call</th><th>The change is in</th><th>It stays after a crash of the process</th><th>It stays after a power loss</th></tr>
+  <tr><td><code>update()</code>, <code>erase()</code>, <code>persist()</code> (an event for a value that you <a href="guides.html#in-place">changed in place</a>)</td><td>The map, and the buffer of the store</td><td>No</td><td>No</td></tr>
+  <tr><td><code>flush()</code></td><td>The events file, in the cache of the operating system</td><td>Yes</td><td>Not sure</td></tr>
+  <tr><td><code>flush(true)</code></td><td>The events file, on the disk (<code>fsync</code>)</td><td>Yes</td><td>Yes</td></tr>
+  <tr><td><code>save()</code></td><td>The snapshot file, on the disk (<code>fsync</code>)</td><td>Yes</td><td>Yes, with one exception. See the note below.</td></tr>
+</table>
+<p><code>flush()</code> writes the buffer to the events file as one <em>frame</em>: a header with a size and a checksum, then the events. The <a href="file-format.html#frame">file format</a> gives its bytes. The store also writes a frame when its buffer is full. That write is the same as <code>flush()</code>, with no <code>fsync</code>. The destructor of the store does not write the buffer. Call <code>flush()</code> before you destroy a store.</p>
+<div class="note"><p>A save writes the snapshot to a temporary file, syncs it, and renames it to <code>N.snapshot</code>. N is the <em>time</em> of the store plus 1. The time is a counter that starts at 0, and each save adds 1. Then the save deletes the old files, which are the snapshot and events files with a number smaller than N. The rename and the deletions change the list of names in the directory, and <code>fsync</code> of a file does not always write that list to the disk. To write it, a program must also call <code>fsync</code> on the directory. logkv does not do this.</p>
+<p>So after a power loss just after <code>save()</code>, the disk can have some of these changes and not the others. If it has the deletions but not the rename, the directory has no snapshot, and the store loads an empty map. File systems with a journal, for example ext4 and XFS, usually keep these changes in their order, and then this does not occur. A crash of the process does not cause this, because the operating system keeps all the changes.</p></div>
+
+<h2 id="reload">What a reload finds</h2>
+<p>This program changes a store in different ways, and then reloads it. Each case uses its own directory.</p>
+<p class="file">docs/examples/durability.cpp</p>
+<!-- include: examples/durability.cpp -->
+<pre><code>// durability.cpp: what a reload finds after each way to change a store.
+// Each case uses its own directory. A reload is a new Store on that directory.
+#include &lt;logkv/store.h&gt;
+
+#include &lt;filesystem&gt;
+#include &lt;fstream&gt;
+#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;string&gt;
+
+using Store = logkv::Store&lt;std::map, std::string, std::string&gt;;
+namespace fs = std::filesystem;
+using logkv::StoreFlags;
+
+std::string files(const std::string&amp; dir) {
+  std::map&lt;std::string, std::uintmax_t&gt; sorted;
+  for (const auto&amp; e : fs::directory_iterator(dir)) {
+    sorted[e.path().filename().string()] = e.file_size();
+  }
+  std::string out;
+  for (const auto&amp; [name, size] : sorted) {
+    out += (out.empty() ? "" : ", ") + name + " (" + std::to_string(size) + ")";
+  }
+  return out;
+}
+
+void row(const std::string&amp; change, const std::string&amp; result) {
+  std::cout &lt;&lt; change &lt;&lt; "\n    -&gt; " &lt;&lt; result &lt;&lt; "\n";
+}
+
+std::string after(const std::string&amp; dir, const std::string&amp; key) {
+  Store store(dir);
+  return store().count(key) ? "the key is there" : "the key is not there";
+}
+
+int main() {
+  { Store s("d1", StoreFlags::createDir); s.update("k", "v"); }
+  row("update(), no flush(), destroy the store", after("d1", "k"));
+
+  { Store s("d2", StoreFlags::createDir); s.update("k", "v"); s.flush(); }
+  row("update(), flush()", after("d2", "k"));
+
+  { Store s("d3", StoreFlags::createDir); s()["k"] = "v"; s.flush(); }
+  row("change the map directly, flush()", after("d3", "k"));
+
+  { Store s("d4", StoreFlags::createDir); s()["k"] = "v"; s.save(); }
+  row("change the map directly, save()", after("d4", "k"));
+
+  { Store s("d5", StoreFlags::createDir); s.update("k", "v"); s.erase("k"); s.flush(); }
+  row("update(), erase(), flush()", after("d5", "k"));
+
+  {
+    Store s("d6", StoreFlags::createDir);
+    s.update("k", "");
+    s.flush();
+    std::cout &lt;&lt; "update() with the empty value, flush()\n    -&gt; in memory: "
+              &lt;&lt; s().count("k") &lt;&lt; " key, ";
+  }
+  std::cout &lt;&lt; "after a reload: " &lt;&lt; after("d6", "k") &lt;&lt; "\n";
+
+  // A crash cuts the last frame: remove its last byte.
+  {
+    Store s("d7", StoreFlags::createDir);
+    s.update("first", "1");
+    s.flush();
+    s.update("second", "2");
+    s.flush();
+  }
+  fs::resize_file("d7/00000000000000000000.events",
+                  fs::file_size("d7/00000000000000000000.events") - 1);
+  {
+    Store s("d7", StoreFlags::deferLoad);
+    const bool clean = s.load();
+    row("two frames, then the last byte of the file is cut",
+        std::string("load() returns ") + (clean ? "true" : "false") +
+          ", first: " + std::to_string(s().count("first")) +
+          ", second: " + std::to_string(s().count("second")) +
+          ", files: " + files("d7"));
+  }
+
+  // A crash leaves garbage after the last frame. The garbage header says
+  // that a payload of 536870911 bytes follows.
+  {
+    Store s("d8", StoreFlags::createDir);
+    s.update("first", "1");
+    s.flush();
+  }
+  {
+    std::ofstream f("d8/00000000000000000000.events", std::ios::binary | std::ios::app);
+    const char garbage[] = {char(0xDF), char(0xFF), char(0xFF), char(0xFF), 0, 0, 0};
+    f.write(garbage, sizeof garbage);
+  }
+  {
+    Store s("d8", StoreFlags::deferLoad);
+    const bool clean = s.load();
+    row("one frame, then 7 bytes of garbage",
+        std::string("load() returns ") + (clean ? "true" : "false") +
+          ", first: " + std::to_string(s().count("first")) +
+          ", files: " + files("d8"));
+  }
+
+  // The flags of the constructor stay for each later setDirectory().
+  {
+    Store other("d9-other", StoreFlags::createDir);
+    other.update("k", "v");
+    other.flush();
+  }
+  {
+    Store s("d9", StoreFlags::createDir | StoreFlags::deleteData);
+    s.setDirectory("d9-other");
+  }
+  row("a store made with deleteData calls setDirectory(\"d9-other\")",
+      after("d9-other", "k"));
+}</code></pre>
+<!-- /include -->
+<div class="out">
+<p class="file">docs/examples/durability.expected</p>
+<!-- include: examples/durability.expected -->
+<pre><code>update(), no flush(), destroy the store
+    -&gt; the key is not there
+update(), flush()
+    -&gt; the key is there
+change the map directly, flush()
+    -&gt; the key is not there
+change the map directly, save()
+    -&gt; the key is there
+update(), erase(), flush()
+    -&gt; the key is not there
+update() with the empty value, flush()
+    -&gt; in memory: 1 key, after a reload: the key is not there
+two frames, then the last byte of the file is cut
+    -&gt; load() returns false, first: 1, second: 0, files: 00000000000000000001.events (0), 00000000000000000001.snapshot (11)
+one frame, then 7 bytes of garbage
+    -&gt; load() returns false, first: 1, files: 00000000000000000001.events (0), 00000000000000000001.snapshot (11)
+a store made with deleteData calls setDirectory("d9-other")
+    -&gt; the key is not there</code></pre>
+<!-- /include -->
+</div>
+<p>The cases show these rules:</p>
+<ul>
+  <li>A change that is only in the buffer is lost when the store is destroyed.</li>
+  <li>A change to the map through <code>store()</code>, which returns a reference to the map, writes no event. Only a snapshot keeps it.</li>
+  <li>A key with the empty value stays in the map until the next reload. Then it is gone, because the store treats the empty value as "no key".</li>
+  <li>The <a href="reference/store.html#flags">flags</a> of the constructor stay for each later call to <code>setDirectory()</code>, which moves the store to another directory. A store made with <code>StoreFlags::deleteData</code> deletes the snapshot and events files of each directory that it opens.</li>
+</ul>
+
+<h2 id="recovery">What load() does</h2>
+<p>The constructor calls <code>load()</code>, unless you give <code>StoreFlags::deferLoad</code>. <code>load()</code> does these steps:</p>
+<ol>
+  <li>It finds the snapshot with the largest number, and it reads it. If no snapshot is there, the map starts empty at time 0. If the snapshot is damaged, <code>load()</code> throws <code>std::runtime_error</code>.</li>
+  <li>It finds each events file whose number is equal to or larger than the number of the snapshot. It applies them in the order of their numbers.</li>
+  <li>If a number is missing in that sequence, it records that the files are not clean. Only step 5 and the return value use this record. It continues with the next file.</li>
+  <li>If an events file has a damaged frame, it applies the frames before that frame. Then it deletes the file, and it records that the files are not clean. It continues with the next file.</li>
+  <li>If the files are not clean, it saves the map with <code>save(StoreSaveMode::syncSave)</code>, the <a href="guides.html#save-mode">save mode</a> that does all the work before it returns. The save writes a new snapshot, and it deletes each snapshot and events file with a smaller number. These are the files that <code>load()</code> read.</li>
+  <li>It opens the events file for the current time, for the next events.</li>
+</ol>
+<p><code>load()</code> returns <code>true</code> if the files were clean, and <code>false</code> if they were not.</p>
+<p>A frame is damaged when its checksum is wrong, or when the file ends before the frame ends. A crash during a write cuts the last frame. Then <code>load()</code> applies all the frames before it, and the cut frame is lost. That is the case "the last byte of the file is cut" in the output above.</p>
+<div class="caution"><p><span class="label">Damage in the middle of a file.</span> The frames after a damaged frame in the same file are lost, because <code>load()</code> deletes the file. A crash damages only the last frame. Damage in the middle comes from a disk error.</p></div>
+
+<h3>Garbage after the last frame</h3>
+<p>A crash can leave bytes after the last frame that are not a frame. The header of such a frame can give any size, up to 512 MiB. <code>load()</code> compares that size with the bytes that stay in the file. If the frame is longer than the rest of the file, <code>load()</code> treats it as a cut frame. It does not get memory for the size in the header. That is the case "7 bytes of garbage" in the output above.</p>
+
+<h3>A crash during save()</h3>
+<ul>
+  <li><b>Before the rename.</b> The old files are complete. A reload uses them. A file with a name that starts with <code>tmp_snapshot_</code> stays in the directory. <code>load()</code> ignores it, and no call deletes it. You can delete it when no save runs.</li>
+  <li><b>After the rename, before the deletion.</b> The new snapshot and the old files are all there. A reload uses the new snapshot and the events files from its number. The next save deletes the old files.</li>
+  <li><b>A <code>forkSave</code> child that fails.</b> With <a href="guides.html#fork"><code>forkSave</code></a>, a child process writes the snapshot. If the child fails, the old files stay, and the parent writes the next events into a new events file. A reload uses the old snapshot and all the events files, so it loses nothing.</li>
+</ul>
+
+<h2 id="memory">Memory</h2>
+<p>The whole map is in memory all the time. A store also keeps a buffer, 512 KiB by default. The buffer grows when one key or value is larger than it, up to 512 MiB minus 1. A <code>forkSave</code> child shares the memory of the parent until one of them changes a page. So during a fork save, each page that the parent changes uses memory two times.</p>
+
+</main>
+<footer>logkv documentation</footer>
+</body>
+</html>
