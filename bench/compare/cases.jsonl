@@ -1,0 +1,1 @@
+{"date": "2026-12-04", "text": "logkv docs/index.html, section Requirements", "a": "<li>A C++20 compiler.</li> in the list of requirements, after the README said \"A key-value store for C++20\"", "b": "the same list without that item", "picked": "b", "said": "the text is actually less tiresome now that I don't have to read C++20"}

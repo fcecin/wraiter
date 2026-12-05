@@ -4,4 +4,4 @@
 - The facts, `facts/`: the headers in `include/` and `CMakeLists.txt` of fcecin/logkv at commit `7614920`.
 - The text read before, `read-before.md`: `README.md` of fcecin/logkv at commit `7614920`.
 
-What the code shows: `CMakeLists.txt` sets C++20, so "A C++20 compiler" is a requirement that the list of requirements must keep. A pass of wraiter cut it as a restatement of "A key-value store for C++20" in the README.
+What a person confirmed: a pass of wraiter cut "A C++20 compiler" from the list of requirements, as a restatement of "A key-value store for C++20" in the README. The owner said that the text is less tiresome without it. A model that reviewed the pass, and a rule that restored each item of a complete list, judged the cut a loss. Both were wrong: the reader already read the README.
