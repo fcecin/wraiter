@@ -7,6 +7,7 @@ reader, who expects to find it there.
 
 Links that it resolves:
 - relative GitHub blob links: `../blob/<commit>/<path>#L<n>` (or `#L<n>-L<m>`)
+- root-relative GitHub blob links: `/<owner>/<repo>/blob/<commit>/<path>#L<n>`
 - full GitHub blob links: `https://github.com/<owner>/<repo>/blob/<commit>/<path>#L<n>`
 
 Both kinds need the commit in the clone at --repo. The tool does not check the owner or the
@@ -41,7 +42,7 @@ Give "better_text" only when "names_it" is false.
 """
 
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
-BLOB = re.compile(r"(?:\.\./|https://github\.com/[^/]+/[^/]+/)blob/([0-9a-f]{7,40})/([^#)]+)#L(\d+)(?:-L(\d+))?")
+BLOB = re.compile(r"(?:\.\./|https://github\.com/[^/]+/[^/]+/|/[^/]+/[^/]+/)blob/([0-9a-f]{7,40})/([^#)]+)#L(\d+)(?:-L(\d+))?")
 
 
 def pairs_of(body, repo, context=0):

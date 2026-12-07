@@ -21,7 +21,7 @@ WRITER_SYSTEM = (
 
 REWRITE_TASK = """The facts that the text talks about (the reader does not have these):
 {context}
-
+{style_section}
 ===== the whole text, as it is now =====
 {text}
 
@@ -36,23 +36,40 @@ REWRITE_TASK = """The facts that the text talks about (the reader does not have 
 
 ===== the stumbles =====
 {stumbles}
-
-Write the block again, so that a reader with only that knowledge does not stumble. Name each thing exactly: say what it is, and where it comes from, at the place where the reader needs it. Use the words that the facts use. Do not make up a new term, and do not use a figure of speech. Keep every fact of the block, and say nothing that the facts do not support. Keep each link: the text in [brackets] may change, the target in (parentheses) must stay byte for byte. The text of a link must name what its lines show. Keep the form of the block (a paragraph stays a paragraph, a list stays a list with the same number of items), and keep its length close to the old block.
+{feedback_section}
+Write the block again, so that a reader with only that knowledge does not stumble. Name each thing exactly: say what it is, and where it comes from, at the place where the reader needs it. Use the words that the facts use. Do not make up a new term, and do not use a figure of speech. Do not fix a stumble by introducing a new undefined type, field, or term; explain with plain words or terms already in the reader's knowledge. Keep every fact of the block, and say nothing that the facts do not support. Keep each link: the text in [brackets] may change, the target in (parentheses) must stay byte for byte. The text of a link must name what its lines show. Keep the form of the block (a paragraph stays a paragraph, a list stays a list with the same number of items), and keep its length close to the old block.
 
 Answer with one JSON object and nothing else:
 {{"block": "the new block", "changes": ["one line for each change, and the stumble that it fixes"]}}
 """
 
 
+def _load_style(style):
+    if not style:
+        return ""
+    if os.path.isfile(style):
+        with open(style, encoding="utf-8") as f:
+            text = f.read()
+    else:
+        text = style
+    return f"\n===== style rules (follow strictly) =====\n{text.strip()}\n"
 
-def one(r, state, doc, knows=DEFAULT_READER_KNOWS, context=()):
+
+def one(r, state, doc, knows=DEFAULT_READER_KNOWS, context=(), style=""):
     facts = "\n\n".join(f"===== {os.path.basename(p)} =====\n{open(p, encoding='utf-8').read()}"
                          for p in context) or "(none)"
     stumbles = blocking(r["reading"]["result"])
+    feedback = r.get("limit_feedback")
+    feedback_section = (
+        f"\n===== previous proposal was rejected (fix this too) =====\n{feedback}\n"
+        if feedback else ""
+    )
     answer = ask(PREMISE + WRITER_SYSTEM.format(knows=knows), REWRITE_TASK.format(
-        context=facts, text="\n".join(x.get("current", x["text"]) for x in doc),
+        context=facts, style_section=_load_style(style),
+        text="\n".join(x.get("current", x["text"]) for x in doc),
         block=r.get("current", r["text"]), state=json.dumps(r["reading"]["state_before"], indent=1),
-        links=link_view(r) or "(none)", stumbles=json.dumps(stumbles, indent=1)), "writer")
+        links=link_view(r) or "(none)", stumbles=json.dumps(stumbles, indent=1),
+        feedback_section=feedback_section), "writer")
     r["proposal"] = {"block": answer.get("block", "").strip("\n"), "changes": answer.get("changes", []),
                      "stumbles": stumbles}
     return r

@@ -35,13 +35,13 @@ The owner of the docs reads the result and names what is still wrong. Each such 
 ## Requirements
 
 - Python 3.8 or later, and git.
-- The Claude Code CLI (`claude`) or the Codex CLI (`codex`), logged in. They use no API key.
+- The Claude Code CLI (`claude`), the Codex CLI (`codex`), or the Antigravity CLI (`agy`), logged in. They use no API key.
 
 ## Agents and models
 
-The tools are usually run by an AI agent, for example a Claude Code or Codex session that calls wraiter. wraiter starts the reader and the writer as the same kind of agent as that one: `claude -p` under Claude Code, and `codex exec` under Codex. `--agent auto`, the default, picks it (Claude Code sets the variable `CLAUDECODE`, and Codex sets variables that start with `CODEX_`). `--agent claude` or `--agent codex` sets it. Each call has no saved session and no settings of the machine, and it runs in an empty directory, so that it knows only its prompt.
+The tools are usually run by an AI agent, for example a Claude Code, Codex, or Antigravity session that calls wraiter. wraiter starts the reader and the writer as the same kind of agent as that one: `claude -p` under Claude Code, `codex exec` under Codex, and `agy --print` under Antigravity. `--agent auto`, the default, picks it (Claude Code sets `CLAUDECODE`, Codex sets variables that start with `CODEX_`, and Antigravity sets `ANTIGRAVITY_AGENT`). `--agent claude`, `--agent codex`, or `--agent agy` sets it. Each call has no saved session and no settings of the machine, and it runs in an empty directory, so that it knows only its prompt.
 
-Two knobs set the cost of a call, and they name no product. The model tier is low, medium, high or max. The effort level is low, medium, high, xhigh or max. The driver of each agent in `agents.py` changes a tier into a model of that agent, and a level into its effort setting. The default is the tier high and the level high, for the reader and for the writer. `--reader-model`, `--writer-model` and `--effort` set other values. A model option takes a tier, or the name of a model. The environment settings `WRAITER_MAX_MODEL` and `WRAITER_MAX_EFFORT` cap the two knobs for each tool of wraiter. Both caps are high by default. `WRAITER_MAX_CALLS` caps the model calls of one run.
+Two knobs set the cost of a call, and they name no product. The model tier is low, medium, high or max. The effort level is low, medium, high, xhigh or max. The driver of each agent in `agents.py` changes a tier into a model of that agent, and a level into its effort setting. The default is the tier high and the level high, for the reader and for the writer. `--reader-model`, `--writer-model`, `--effort`, `--reader-effort`, and `--writer-effort` set other values. A model option takes a tier, or the name of a model. The environment settings `WRAITER_MAX_MODEL` and `WRAITER_MAX_EFFORT` cap the two knobs for each tool of wraiter. Both caps are high by default. `WRAITER_MAX_CALLS` caps the model calls of one run.
 
 ## Use
 
@@ -52,7 +52,11 @@ Rewrite a text until the reader reads it with no stumble that blocks it:
     TMPDIR=$PWD/tmp python3 wraiter.py rewrite --in pr-body.md --out pr-body.new.md \
         --context change.diff \
         --repo REPO \
-        --reader-knows "Nim, libp2p and the design of a messaging node"
+        --reader-knows "Nim, libp2p and the design of a messaging node" \
+        --skip-kind title --skip-section Changes --max-growth 1.5 \
+        --reader-effort high --writer-effort medium
+
+`--skip-kind` and `--skip-section` keep read-only blocks (such as a PR title or a `Changes` list) in the reader's mental model without spending rewrite rounds on them. `--read-before` feeds prior texts (such as an earlier PR in a stack or a glossary) into the reader. `--max-growth` rejects rewrites longer than a multiple of the old block, `--forbid-regex` rejects rewrites matching a pattern outside link targets, and when a guard rejects a proposal the writer gets the rejection reason on its next round instead of aborting. An unchanged proposal stops immediately without re-reading.
 
 The reader gets only the text. The writer also gets each `--context` file (for example the diff that the text describes), so that each new line stays true. `wraiter.py rewrite` also writes a log of each change, with the stumble that caused it, to a file with the name of `--out` and `.log.md` added, here `pr-body.new.md.log.md`. A stumble blocks the reader when a person has to stop and guess, even if the guess is easy: a term that the text uses before it says what it is, a phrase with two readings, or "it" or "the X" with no clear referent.
 

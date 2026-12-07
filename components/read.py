@@ -56,15 +56,27 @@ def blocking(result):
             if st.get("severity", "blocks") != "slows"]
 
 
-def one(r, state, doc, knows=DEFAULT_READER_KNOWS):
+def prior_view(read_before):
+    """Texts the reader already read before this one (empty when none are given)."""
+    if not read_before:
+        return ""
+    parts = ["Texts the reader already read before this one. Treat terms and facts defined in them as known:"]
+    for p in read_before:
+        with open(p, encoding="utf-8") as f:
+            parts.append(f"===== {os.path.basename(p)} =====\n{f.read().strip()}")
+    return "\n\n".join(parts) + "\n\n"
+
+
+def one(r, state, doc, knows=DEFAULT_READER_KNOWS, read_before=()):
     """Reads the block of `r` with the knowledge `state`. Does not change `state`."""
     if r["kind"] not in TEXT_KINDS:
         return r
     before = copy.deepcopy(state)
     text = r.get("current", r["text"])
     result = ask(READER_SYSTEM.format(knows=knows),
-                 READ_TASK.format(state=json.dumps(before, indent=1), kind=f"a {r['kind']}",
-                                  where=where(r), text=text, code=code_view(r) + link_view(r)),
+                 prior_view(read_before) + READ_TASK.format(
+                     state=json.dumps(before, indent=1), kind=f"a {r['kind']}",
+                     where=where(r), text=text, code=code_view(r) + link_view(r)),
                  "reader")
     stumbles = [st for s in result.get("sentences", []) for st in s.get("stumbles", [])]
     r["reading"] = {"where": where(r), "state_before": before, "result": result, "stumbles": stumbles}

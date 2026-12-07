@@ -59,7 +59,7 @@ facts are the source and build files of the repository. The reports go to
 TMPDIR/wraiter-repo-NAME. Commit or copy the texts first: `repo` changes them.
 
 The calls start the same kind of agent as the one that runs the tool (`claude -p` under
-Claude Code, `codex exec` under Codex, see agents.py), with no settings and no saved session. Set TMPDIR to a directory that
+Claude Code, `codex exec` under Codex, `agy --print` under Antigravity, see agents.py), with no settings and no saved session. Set TMPDIR to a directory that
 you own: the tool writes its prompts there.
 """
 
@@ -90,21 +90,34 @@ def main():
                    help="a file of facts for the writer, for example the diff")
     r.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
     r.add_argument("--agent", choices=agents.AGENTS, default="auto",
-                   help="claude or codex: the same kind as the agent that runs the tool (auto)")
+                   help="claude, codex or agy: the same kind as the agent that runs the tool (auto)")
     r.add_argument("--reader-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
     r.add_argument("--writer-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
     r.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
+    r.add_argument("--reader-effort", help="effort level for reader calls (defaults to --effort)")
+    r.add_argument("--writer-effort", help="effort level for writer calls (defaults to --effort)")
     r.add_argument("--rounds", type=int, default=2, help="the rewrites of one block, at most")
     r.add_argument("--repo", help="a local clone that has the commits of the code links, so that the reader and the writer see the lines that each link opens")
+    r.add_argument("--style", default="", help="style rules for the writer (inline text or a file path)")
+    r.add_argument("--skip-kind", action="append", default=[],
+                   help="block kind to read without rewriting (repeatable, for example title)")
+    r.add_argument("--skip-section", action="append", default=[],
+                   help="section name to read without rewriting (repeatable, for example Changes)")
+    r.add_argument("--read-before", action="append", default=[],
+                   help="a text that the reader already read before this one (repeatable, for example a prior PR or glossary)")
+    r.add_argument("--max-growth", type=float, help="reject a rewrite longer than this multiple of the old block (sets WRAITER_MAX_GROWTH)")
+    r.add_argument("--forbid-regex", help="reject a rewrite matching this regex outside link targets (sets WRAITER_FORBID_REGEX)")
     d = sub.add_parser("read", help="only the reader: list each stumble of a text or an HTML page")
     d.add_argument("--in", dest="input", required=True)
     d.add_argument("--out", required=True)
     d.add_argument("--reader-knows", default=DEFAULT_READER_KNOWS)
     d.add_argument("--agent", choices=agents.AGENTS, default="auto",
-                   help="claude or codex: the same kind as the agent that runs the tool (auto)")
+                   help="claude, codex or agy: the same kind as the agent that runs the tool (auto)")
     d.add_argument("--reader-model", help="a model tier (low, medium, high, max) or a model name; the default is the tier high (see agents.py)")
     d.add_argument("--effort", default="high", help="the effort level (low, medium, high, xhigh, max); the default is high")
     d.add_argument("--repo", help="a local clone that has the commits of the code links, so that the reader sees the lines that each link opens")
+    d.add_argument("--read-before", action="append", default=[],
+                   help="a text that the reader already read before this one (repeatable)")
     n = sub.add_parser("needs", help="keep only the sentences that the reader of a form needs, and list the gaps")
     n.add_argument("--in", dest="input", required=True)
     n.add_argument("--out", required=True)
@@ -142,6 +155,10 @@ def main():
     settings = {"WRAITER_AGENT": getattr(a, "agent", None), "WRAITER_READER_MODEL": getattr(a, "reader_model", None),
                 "WRAITER_JUDGE_MODEL": getattr(a, "judge_model", None),
                 "WRAITER_WRITER_MODEL": getattr(a, "writer_model", None), "WRAITER_EFFORT": a.effort,
+                "WRAITER_READER_EFFORT": getattr(a, "reader_effort", None),
+                "WRAITER_WRITER_EFFORT": getattr(a, "writer_effort", None),
+                "WRAITER_MAX_GROWTH": str(a.max_growth) if getattr(a, "max_growth", None) is not None else None,
+                "WRAITER_FORBID_REGEX": getattr(a, "forbid_regex", None),
                 "WRAITER_ROUNDS": str(a.rounds) if a.cmd == "rewrite" else None}
     os.environ.update({k: v for k, v in settings.items() if v})
     pipe.workdir()  # stops here if TMPDIR is not set
@@ -149,7 +166,9 @@ def main():
         if a.input.endswith(".html"):
             print("rewrite takes Markdown. For an HTML page, use read.", file=sys.stderr)
             return 2
-        records = rewrite_workflow.run(a.input, a.out, a.reader_knows, a.context, a.repo)
+        records = rewrite_workflow.run(a.input, a.out, a.reader_knows, a.context, a.repo,
+                                       style=a.style, skip_kinds=tuple(a.skip_kind),
+                                       skip_sections=tuple(a.skip_section), read_before=tuple(a.read_before))
     elif a.cmd == "needs" and a.input.endswith(".html") and a.report_only:
         records = needs_check_workflow.run(a.input, a.out + ".needs.md", a.form, a.reader_knows, a.facts,
                                            a.reader_wants, a.read_before)
@@ -166,7 +185,7 @@ def main():
     elif a.cmd == "needs":
         records = needs_workflow.run(a.input, a.out, a.form, a.reader_knows, a.facts, a.reader_wants, a.read_before)
     else:
-        records = read_workflow.run(a.input, a.out, a.reader_knows, a.repo)
+        records = read_workflow.run(a.input, a.out, a.reader_knows, a.repo, read_before=tuple(a.read_before))
     for _ in records:
         pass
     return 0

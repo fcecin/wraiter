@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Starts the reader and the writer as the same kind of agent as the one that runs the tools.
 
-Under Claude Code, each call is `claude -p`. Under Codex, each call is `codex exec`. Each call
+Under Claude Code, each call is `claude -p`. Under Codex, each call is `codex exec`. Under
+Antigravity, each call is `agy --print`. Each call
 has no tools that change files, no settings of the machine and no saved session, and it runs
 in an empty directory, so that it knows only its prompt.
 
@@ -21,7 +22,7 @@ import subprocess
 import tempfile
 import threading
 
-AGENTS = ("auto", "claude", "codex", "other")
+AGENTS = ("auto", "claude", "codex", "agy", "other")
 
 # The two knobs, from the lowest to the highest.
 TIERS = ("low", "medium", "high", "max")
@@ -40,6 +41,11 @@ DRIVERS = {
         "models": {"low": "gpt-6-luna", "medium": "gpt-6.1-terra", "high": "gpt-6.2-sol", "max": "gpt-6.2-astra"},
         "efforts": {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max"},
     },
+    "agy": {
+        "models": {"low": "gemini-4-hydrogen-high", "medium": "gemini-4-carbon-high",
+                   "high": "gemini-4-neon-high", "max": "gemini-4-neon-xhigh"},
+        "efforts": {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max"},
+    },
 }
 
 _calls = 0
@@ -51,11 +57,13 @@ class AgentError(RuntimeError):
 
 
 def detect():
-    """`claude` under Claude Code, `codex` under Codex, else `claude`."""
+    """`claude` under Claude Code, `codex` under Codex, `agy` under Antigravity, else `claude`."""
     if "CLAUDECODE" in os.environ:
         return "claude"
     if any(k.startswith("CODEX_") for k in os.environ):
         return "codex"
+    if "ANTIGRAVITY_AGENT" in os.environ:
+        return "agy"
     return "claude"
 
 
@@ -177,4 +185,15 @@ def _run(agent, system, prompt, model, effort, workdir):
             errors = [l for l in done.stderr.splitlines() if l.startswith("ERROR")] or done.stderr.splitlines()[-3:]
             raise AgentError(f"codex exited {done.returncode}: {' '.join(errors)[-500:]}")
         return answer
+    if agent == "agy":
+        agy_env = {k: v for k, v in env.items()
+                   if k not in ("ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_TRAJECTORY_ID",
+                                "ANTIGRAVITY_SOURCE_METADATA")}
+        text = f"{system}\n\n{prompt}" if system else prompt
+        cmd = ["agy", "--disable-slash-commands", "--sandbox", "--model", model,
+               "--effort", effort, "--output-format", "text", f"--print={text}"]
+        done = subprocess.run(cmd, capture_output=True, text=True, env=agy_env, cwd=workdir)
+        if done.returncode != 0 or not done.stdout.strip():
+            raise AgentError(f"agy exited {done.returncode}: {(done.stderr or done.stdout).strip()[-500:]}")
+        return done.stdout
     raise ValueError(f"unknown agent: {agent}")

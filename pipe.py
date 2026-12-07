@@ -51,10 +51,11 @@ def ask(system, prompt, role, agent=None):
 
     The agent comes from WRAITER_ROLE_AGENT (for example WRAITER_PHRASING_AGENT), else
     WRAITER_AGENT. The model comes from WRAITER_ROLE_MODEL (for example WRAITER_READER_MODEL),
-    and the effort from WRAITER_EFFORT. agents.run caps the effort,
-    counts the calls, and keeps the cache (see DEVELOPING.md). A call that fails raises
-    agents.AgentError.
+    and the effort from WRAITER_ROLE_EFFORT (for example WRAITER_WRITER_EFFORT), else
+    WRAITER_EFFORT. agents.run caps the effort, counts the calls, and keeps the cache
+    (see DEVELOPING.md). A call that fails raises agents.AgentError.
     """
     agent, model = agents.resolve(agent or setting(f"WRAITER_{role.upper()}_AGENT") or setting("WRAITER_AGENT", "auto"),
                                   setting(f"WRAITER_{role.upper()}_MODEL"))
-    return ask_agent(system, prompt, model, setting("WRAITER_EFFORT", "high"), workdir(), agent)
+    effort = setting(f"WRAITER_{role.upper()}_EFFORT") or setting("WRAITER_EFFORT", "high")
+    return ask_agent(system, prompt, model, effort, workdir(), agent)
