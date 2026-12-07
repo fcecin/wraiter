@@ -189,11 +189,23 @@ def _run(agent, system, prompt, model, effort, workdir):
         agy_env = {k: v for k, v in env.items()
                    if k not in ("ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_TRAJECTORY_ID",
                                 "ANTIGRAVITY_SOURCE_METADATA")}
+        agy_model, agy_effort = _agy_model_effort(model, effort)
         text = f"{system}\n\n{prompt}" if system else prompt
-        cmd = ["agy", "--disable-slash-commands", "--sandbox", "--model", model,
-               "--effort", effort, "--output-format", "text", f"--print={text}"]
+        cmd = ["agy", "--disable-slash-commands", "--sandbox", "--model", agy_model,
+               "--effort", agy_effort, "--output-format", "text", f"--print={text}"]
         done = subprocess.run(cmd, capture_output=True, text=True, env=agy_env, cwd=workdir)
         if done.returncode != 0 or not done.stdout.strip():
             raise AgentError(f"agy exited {done.returncode}: {(done.stderr or done.stdout).strip()[-500:]}")
         return done.stdout
     raise ValueError(f"unknown agent: {agent}")
+
+
+def _agy_model_effort(model, effort):
+    """Align agy model effort suffix and --effort flag so they never conflict."""
+    eff = "xhigh" if effort == "max" else effort
+    if model.startswith("gemini-4-carbon") and eff == "xhigh":
+        eff = "high"
+    for suffix in ("-low", "-medium", "-high", "-xhigh"):
+        if model.endswith(suffix):
+            return model[:-len(suffix)] + "-" + eff, eff
+    return model, eff

@@ -30,6 +30,14 @@ class TestAgents(unittest.TestCase):
         with mock.patch.dict(os.environ, {"WRAITER_MAX_MODEL": "max"}, clear=True):
             self.assertEqual(agents.resolve("agy", "max"), ("agy", "gemini-4-neon-xhigh"))
 
+    def test_agy_model_effort_alignment(self):
+        self.assertEqual(agents._agy_model_effort("gemini-4-neon-high", "medium"),
+                         ("gemini-4-neon-medium", "medium"))
+        self.assertEqual(agents._agy_model_effort("gemini-4-neon-high", "max"),
+                         ("gemini-4-neon-xhigh", "xhigh"))
+        self.assertEqual(agents._agy_model_effort("gemini-4-carbon-high", "xhigh"),
+                         ("gemini-4-carbon-high", "high"))
+
 
 class TestLinkTargets(unittest.TestCase):
     def test_root_relative_blob_regex(self):
